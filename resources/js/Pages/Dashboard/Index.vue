@@ -230,8 +230,8 @@ function renderBarChart(topGapsData: Array<any>) {
   barChart.setOption({
     title: { text: 'Top Skill Gaps', left: 'center', top: 5, textStyle: { fontSize: 13, color: '#1E3A5F' } },
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-    grid: { left: '3%', right: '14%', bottom: '5%', top: '15%', containLabel: true },
-    xAxis: { type: 'value', name: 'Gap Pegawai', minInterval: 1 },
+    grid: { left: '3%', right: '8%', bottom: '5%', top: '15%', containLabel: true },
+    xAxis: { type: 'value', minInterval: 1 },
     yAxis: {
       type: 'category',
       data: names,
@@ -302,33 +302,9 @@ watch(selectedUnitId, () => {
 <template>
   <AppLayout>
     <template #header>
-      <div class="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 class="text-xl font-bold text-[#1E3A5F]">Dashboard Matriks Kompetensi</h1>
-          <p class="text-xs text-gray-500">Pemantauan Kapabilitas & Gap Pelatihan Pegawai</p>
-        </div>
-
-        <!-- Filter bar -->
-        <div class="flex items-center gap-3">
-          <label class="text-xs font-semibold text-gray-600">Unit / Tim:</label>
-          <select
-            v-model="selectedUnitId"
-            class="px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-sm font-semibold text-gray-800 focus:ring-2 focus:ring-[#1E3A5F] outline-none shadow-xs"
-          >
-            <!-- Optgroup for Crew JKTTNL 1-7 -->
-            <optgroup v-if="jkttnlUnits.length > 0" label="Crew Line Maintenance (JKTTNL)">
-              <option v-for="u in jkttnlUnits" :key="u.id" :value="u.id">
-                {{ u.code }} – {{ u.name }}
-              </option>
-            </optgroup>
-            <!-- Optgroup for Other Units -->
-            <optgroup v-if="otherUnits.length > 0" label="Unit / Departemen Lain">
-              <option v-for="u in otherUnits" :key="u.id" :value="u.id">
-                {{ u.code }} – {{ u.name }}
-              </option>
-            </optgroup>
-          </select>
-        </div>
+      <div>
+        <h1 class="text-xl font-bold text-[#1E3A5F]">Dashboard Matriks Kompetensi</h1>
+        <p class="text-xs text-gray-500">Pemantauan Kapabilitas & Gap Pelatihan Pegawai</p>
       </div>
     </template>
 
@@ -365,6 +341,33 @@ watch(selectedUnitId, () => {
           subtitle="Target Kapabilitas Unit"
           color="#1E3A5F"
         />
+      </div>
+
+      <!-- Filter Unit / Tim Kerja (di bawah baris Nama Tim/Unit dan di atas grafik kapabilitas) -->
+      <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 px-4 rounded-xl border border-gray-200 shadow-xs">
+        <div class="flex items-center gap-2">
+          <div class="w-2.5 h-2.5 rounded-full bg-[#1E3A5F]"></div>
+          <span class="text-xs font-bold uppercase tracking-wider text-gray-600">Unit / Tim Kerja:</span>
+        </div>
+        <div class="flex items-center gap-2.5 w-full sm:w-auto">
+          <select
+            v-model="selectedUnitId"
+            class="w-full sm:w-auto px-3.5 py-1.5 bg-gray-50 hover:bg-gray-100/80 border border-gray-300 rounded-lg text-xs font-bold text-[#1E3A5F] focus:ring-2 focus:ring-[#1E3A5F] outline-none shadow-2xs transition-all cursor-pointer min-w-[280px]"
+          >
+            <!-- Optgroup for Crew JKTTNL 1-7 -->
+            <optgroup v-if="jkttnlUnits.length > 0" label="Crew Line Maintenance (JKTTNL)">
+              <option v-for="u in jkttnlUnits" :key="u.id" :value="u.id">
+                {{ u.code }} – {{ u.name }}
+              </option>
+            </optgroup>
+            <!-- Optgroup for Other Units -->
+            <optgroup v-if="otherUnits.length > 0" label="Unit / Departemen Lain">
+              <option v-for="u in otherUnits" :key="u.id" :value="u.id">
+                {{ u.code }} – {{ u.name }}
+              </option>
+            </optgroup>
+          </select>
+        </div>
       </div>
 
       <!-- Charts Row 1: Line Chart & Gauge -->
