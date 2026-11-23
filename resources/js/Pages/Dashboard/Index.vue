@@ -21,7 +21,6 @@ const stats = ref({
   skill_count: 0,
   current_pct: 0,
   target_pct: 0,
-  upskill_target_date: '-',
 })
 
 const unitInfo = ref({ id: 0, name: '', code: '' })
@@ -335,7 +334,7 @@ watch(selectedUnitId, () => {
 
     <div class="space-y-6">
       <!-- KPI Cards Row -->
-      <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-3.5">
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4">
         <KpiCard
           title="Nama Tim/Unit"
           :value="unitInfo.code || '-'"
@@ -365,12 +364,6 @@ watch(selectedUnitId, () => {
           :value="`${stats.target_pct}%`"
           subtitle="Target Kapabilitas Unit"
           color="#1E3A5F"
-        />
-        <KpiCard
-          title="Upskill Target Date"
-          :value="stats.upskill_target_date || '31 Des 2026'"
-          subtitle="Tenggat Waktu Target"
-          color="#7030A0"
         />
       </div>
 
