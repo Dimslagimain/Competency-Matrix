@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import AppLayout from '@/Components/AppLayout.vue'
+import Pagination from '@/Components/Pagination.vue'
 import axios from 'axios'
 
 interface Props {
@@ -79,6 +80,19 @@ onMounted(() => {
           </tr>
         </tbody>
       </table>
+
+      <!-- Pagination -->
+      <div v-if="pagination && pagination.links && pagination.links.length > 3" class="px-6 py-3 border-t border-gray-100 bg-gray-50/50">
+        <Pagination
+          :links="pagination.links"
+          :from="pagination.from"
+          :to="pagination.to"
+          :total="pagination.total"
+          item-name="catatan log"
+          mode="event"
+          @page-change="(p) => fetchLogs(p)"
+        />
+      </div>
     </div>
   </AppLayout>
 </template>

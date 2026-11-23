@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppLayout from '@/Components/AppLayout.vue'
+import Pagination from '@/Components/Pagination.vue'
 import { router } from '@inertiajs/vue3'
 import { ref } from 'vue'
 import axios from 'axios'
@@ -26,6 +27,8 @@ interface PaginatedData<T> {
   last_page: number
   per_page: number
   total: number
+  from?: number | null
+  to?: number | null
   links: { url: string | null; label: string; active: boolean }[]
 }
 
@@ -320,28 +323,13 @@ async function deleteEmployee(emp: EmployeeItem) {
       </div>
 
       <!-- Pagination -->
-      <div v-if="employees.links && employees.links.length > 3" class="flex justify-between items-center py-2 text-sm">
-        <span class="text-xs text-gray-500">
-          Menampilkan total {{ employees.total }} pegawai
-        </span>
-        <div class="flex gap-1">
-          <a
-            v-for="(link, idx) in employees.links"
-            :key="idx"
-            :href="link.url || '#'"
-            v-html="link.label"
-            :class="[
-              'px-3 py-1.5 rounded text-xs border font-medium transition',
-              link.active
-                ? 'bg-[#1E3A5F] text-white border-[#1E3A5F]'
-                : link.url
-                ? 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
-                : 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
-            ]"
-            @click.prevent="link.url ? router.get(link.url, {}, { preserveState: true }) : null"
-          />
-        </div>
-      </div>
+      <Pagination
+        :links="employees.links"
+        :from="employees.from"
+        :to="employees.to"
+        :total="employees.total"
+        item-name="pegawai"
+      />
     </div>
 
     <!-- Modal Form Tambah / Edit Pegawai -->
