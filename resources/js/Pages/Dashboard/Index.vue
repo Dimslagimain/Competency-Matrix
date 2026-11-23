@@ -309,6 +309,33 @@ watch(selectedUnitId, () => {
     </template>
 
     <div class="space-y-6">
+      <!-- Filter Unit / Tim Kerja (di bawah header dan di atas baris Nama Tim/Unit) -->
+      <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 px-4 rounded-xl border border-gray-200 shadow-xs">
+        <div class="flex items-center gap-2">
+          <div class="w-2.5 h-2.5 rounded-full bg-[#1E3A5F]"></div>
+          <span class="text-xs font-bold uppercase tracking-wider text-gray-600">Unit / Tim Kerja:</span>
+        </div>
+        <div class="flex items-center gap-2.5 w-full sm:w-auto">
+          <select
+            v-model="selectedUnitId"
+            class="w-full sm:w-auto px-3.5 py-1.5 bg-gray-50 hover:bg-gray-100/80 border border-gray-300 rounded-lg text-xs font-bold text-[#1E3A5F] focus:ring-2 focus:ring-[#1E3A5F] outline-none shadow-2xs transition-all cursor-pointer min-w-[280px]"
+          >
+            <!-- Optgroup for Crew JKTTNL 1-7 -->
+            <optgroup v-if="jkttnlUnits.length > 0" label="Crew Line Maintenance (JKTTNL)">
+              <option v-for="u in jkttnlUnits" :key="u.id" :value="u.id">
+                {{ u.code }} – {{ u.name }}
+              </option>
+            </optgroup>
+            <!-- Optgroup for Other Units -->
+            <optgroup v-if="otherUnits.length > 0" label="Unit / Departemen Lain">
+              <option v-for="u in otherUnits" :key="u.id" :value="u.id">
+                {{ u.code }} – {{ u.name }}
+              </option>
+            </optgroup>
+          </select>
+        </div>
+      </div>
+
       <!-- KPI Cards Row -->
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4">
         <KpiCard
@@ -341,33 +368,6 @@ watch(selectedUnitId, () => {
           subtitle="Target Kapabilitas Unit"
           color="#1E3A5F"
         />
-      </div>
-
-      <!-- Filter Unit / Tim Kerja (di bawah baris Nama Tim/Unit dan di atas grafik kapabilitas) -->
-      <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 px-4 rounded-xl border border-gray-200 shadow-xs">
-        <div class="flex items-center gap-2">
-          <div class="w-2.5 h-2.5 rounded-full bg-[#1E3A5F]"></div>
-          <span class="text-xs font-bold uppercase tracking-wider text-gray-600">Unit / Tim Kerja:</span>
-        </div>
-        <div class="flex items-center gap-2.5 w-full sm:w-auto">
-          <select
-            v-model="selectedUnitId"
-            class="w-full sm:w-auto px-3.5 py-1.5 bg-gray-50 hover:bg-gray-100/80 border border-gray-300 rounded-lg text-xs font-bold text-[#1E3A5F] focus:ring-2 focus:ring-[#1E3A5F] outline-none shadow-2xs transition-all cursor-pointer min-w-[280px]"
-          >
-            <!-- Optgroup for Crew JKTTNL 1-7 -->
-            <optgroup v-if="jkttnlUnits.length > 0" label="Crew Line Maintenance (JKTTNL)">
-              <option v-for="u in jkttnlUnits" :key="u.id" :value="u.id">
-                {{ u.code }} – {{ u.name }}
-              </option>
-            </optgroup>
-            <!-- Optgroup for Other Units -->
-            <optgroup v-if="otherUnits.length > 0" label="Unit / Departemen Lain">
-              <option v-for="u in otherUnits" :key="u.id" :value="u.id">
-                {{ u.code }} – {{ u.name }}
-              </option>
-            </optgroup>
-          </select>
-        </div>
       </div>
 
       <!-- Charts Row 1: Line Chart & Gauge -->
