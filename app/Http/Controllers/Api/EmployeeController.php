@@ -151,7 +151,7 @@ class EmployeeController extends Controller
             ->first();
 
         return response()->json([
-            'employee' => $employee,
+            'employee' => $employee->load('verifiedBy'),
             'manager_name' => $manager?->name ?? ('Manager '.($employee->unit?->name ?? 'Unit')),
             'assessment_date' => now()->format('d F Y'),
             'summary' => $summary,
@@ -159,6 +159,35 @@ class EmployeeController extends Controller
             'gaps' => $gaps,
             'competencies' => $competencies,
             'history' => $history,
+        ]);
+    }
+
+    public function verify(Request $request, Employee $employee): JsonResponse
+    {
+        $user = $request->user();
+
+        // Only manager (with unit access) or admin can verify
+        if (! $user->isAdmin() && ! ($user->isManager() && $user->hasUnitAccess($employee->unit_id))) {
+            return response()->json(['message' => 'Forbidden.'], 403);
+        }
+
+        $validated = $request->validate([
+            'strengths' => 'required|string|max:1000',
+            'development_areas' => 'required|string|max:1000',
+            'recommended_action' => 'required|string|max:1000',
+        ]);
+
+        $employee->update([
+            'manager_summary' => $validated,
+            'verified_at' => now(),
+            'verified_by' => $user->id,
+        ]);
+
+        return response()->json([
+            'message' => 'Verifikasi berhasil disimpan.',
+            'manager_summary' => $employee->manager_summary,
+            'verified_at' => $employee->verified_at,
+            'verified_by_name' => $user->name,
         ]);
     }
 

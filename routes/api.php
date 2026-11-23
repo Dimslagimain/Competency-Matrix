@@ -31,6 +31,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     // Master data & details
     Route::apiResource('units', UnitController::class);
     Route::apiResource('employees', EmployeeController::class);
+    Route::post('/employees/{employee}/verify', [EmployeeController::class, 'verify']);
     Route::apiResource('skills', SkillController::class);
     Route::apiResource('role-templates', RoleTemplateController::class)->only(['index', 'store', 'destroy']);
 

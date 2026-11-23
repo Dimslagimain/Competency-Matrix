@@ -22,6 +22,49 @@ const history = ref<Array<any>>([])
 const competencies = ref<Array<any>>([])
 const rawRadarData = ref<Array<any>>([])
 
+// Manager Verification
+const managerSummary = ref<{ strengths: string; development_areas: string; recommended_action: string } | null>(null)
+const verifiedAt = ref<string | null>(null)
+const verifiedByName = ref<string | null>(null)
+const showVerifyForm = ref(false)
+const verifyForm = ref({ strengths: '', development_areas: '', recommended_action: '' })
+const verifySaving = ref(false)
+const verifyError = ref('')
+
+const isManagerOrAdmin = computed(() => {
+  const role = props.auth_user?.role
+  return role === 'manager' || role === 'admin'
+})
+
+async function submitVerification() {
+  verifyError.value = ''
+  if (!verifyForm.value.strengths.trim() || !verifyForm.value.development_areas.trim() || !verifyForm.value.recommended_action.trim()) {
+    verifyError.value = 'Semua kolom wajib diisi.'
+    return
+  }
+  verifySaving.value = true
+  try {
+    const res = await axios.post(`/api/employees/${props.employee_id}/verify`, verifyForm.value)
+    managerSummary.value = res.data.manager_summary
+    verifiedAt.value = res.data.verified_at
+    verifiedByName.value = res.data.verified_by_name
+    showVerifyForm.value = false
+  } catch (err: any) {
+    verifyError.value = err?.response?.data?.message || 'Gagal menyimpan verifikasi.'
+  } finally {
+    verifySaving.value = false
+  }
+}
+
+function openVerifyForm() {
+  verifyForm.value = {
+    strengths: managerSummary.value?.strengths ?? '',
+    development_areas: managerSummary.value?.development_areas ?? '',
+    recommended_action: managerSummary.value?.recommended_action ?? '',
+  }
+  showVerifyForm.value = true
+}
+
 // Chart mode di kartu tengah-kiri: 'radar' atau 'bar'
 const chartMode = ref<'radar' | 'bar'>('radar')
 const radarChartRef = ref<HTMLDivElement | null>(null)
@@ -45,6 +88,11 @@ async function fetchEmployee() {
     history.value = res.data.history
     competencies.value = res.data.competencies || []
     rawRadarData.value = res.data.radar_data || []
+    // Manager verification state from API
+    const emp = res.data.employee
+    managerSummary.value = emp.manager_summary ?? null
+    verifiedAt.value = emp.verified_at ?? null
+    verifiedByName.value = emp.verified_by?.name ?? null
   } catch (err) {
     console.error('Failed to load employee:', err)
   } finally {
@@ -702,7 +750,121 @@ onMounted(() => {
       </div>
 
       <!-- ============================================================== -->
-      <!-- 4. RIWAYAT PERUBAHAN KOMPETENSI (AUDIT TRAIL)                   -->
+      <!-- 4. MANAGER VERIFICATION & SUMMARY                              -->
+      <!-- ============================================================== -->
+      <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+        <!-- Header -->
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-sm font-bold text-[#1E3A5F]">Manager Summary</h3>
+            <p class="text-[11px] text-gray-500 mt-0.5">Penilaian dan rekomendasi dari Manager atas kompetensi crew</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <!-- Verified badge -->
+            <span
+              v-if="verifiedAt"
+              class="inline-flex items-center gap-1.5 text-[11px] bg-emerald-50 text-emerald-700 font-bold px-3 py-1 rounded-full border border-emerald-200"
+            >
+              <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>
+              Verified
+            </span>
+            <!-- Verify / Edit button — manager or admin only -->
+            <button
+              v-if="isManagerOrAdmin"
+              @click="openVerifyForm"
+              class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border transition"
+              :class="managerSummary
+                ? 'bg-white border-[#1E3A5F] text-[#1E3A5F] hover:bg-[#1E3A5F] hover:text-white'
+                : 'bg-[#1E3A5F] border-[#1E3A5F] text-white hover:bg-[#16304f]'"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+              {{ managerSummary ? 'Edit Summary' : 'Buat Summary' }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Form verifikasi (hanya muncul saat mode edit) -->
+        <div v-if="showVerifyForm" class="mb-5 p-4 bg-blue-50 border border-blue-200 rounded-xl space-y-3">
+          <p class="text-xs font-bold text-[#1E3A5F] uppercase tracking-wide">Form Verifikasi Manager</p>
+          <p v-if="verifyError" class="text-xs text-red-600 font-semibold bg-red-50 border border-red-200 rounded-lg p-2">{{ verifyError }}</p>
+          <div>
+            <label class="block text-[11px] font-bold text-green-700 mb-1">Strengths (Kelebihan) *</label>
+            <textarea
+              v-model="verifyForm.strengths"
+              rows="2"
+              placeholder="Contoh: Sangat kuat pada pengerjaan Section Seat & Galley (Replacement & Repair)."
+              class="w-full text-xs border border-green-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-400 resize-none"
+            />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-yellow-700 mb-1">Development Areas (Area Pengembangan) *</label>
+            <textarea
+              v-model="verifyForm.development_areas"
+              rows="2"
+              placeholder="Contoh: Perlu peningkatan kapabilitas Troubleshooting pada sistem IFE & Avionic cabin."
+              class="w-full text-xs border border-yellow-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-yellow-400 resize-none"
+            />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-blue-700 mb-1">Recommended Action (Tindakan Rekomendasi) *</label>
+            <textarea
+              v-model="verifyForm.recommended_action"
+              rows="2"
+              placeholder="Contoh: Menugaskan OJT khusus A330 IFE Troubleshooting bersama teknisi Expert (L4)."
+              class="w-full text-xs border border-blue-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400 resize-none"
+            />
+          </div>
+          <div class="flex items-center gap-2 justify-end pt-1">
+            <button
+              @click="showVerifyForm = false"
+              class="text-xs px-4 py-1.5 rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-100 transition"
+            >Batal</button>
+            <button
+              @click="submitVerification"
+              :disabled="verifySaving"
+              class="text-xs px-5 py-1.5 rounded-lg bg-[#1E3A5F] text-white font-bold hover:bg-[#16304f] transition disabled:opacity-50"
+            >
+              {{ verifySaving ? 'Menyimpan...' : '✓ Simpan & Verifikasi' }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Tampilan summary yang sudah ada -->
+        <div v-if="managerSummary && !showVerifyForm" class="space-y-3">
+          <!-- Strengths -->
+          <div class="p-4 bg-green-50 border border-green-200 rounded-xl">
+            <p class="text-xs font-bold text-green-700 mb-1">Strengths (Kelebihan):</p>
+            <p class="text-sm text-green-900">{{ managerSummary.strengths }}</p>
+          </div>
+          <!-- Development Areas -->
+          <div class="p-4 bg-yellow-50 border border-yellow-200 rounded-xl">
+            <p class="text-xs font-bold text-yellow-700 mb-1">Development Areas (Area Pengembangan):</p>
+            <p class="text-sm text-yellow-900">{{ managerSummary.development_areas }}</p>
+          </div>
+          <!-- Recommended Action -->
+          <div class="p-4 bg-blue-50 border border-blue-200 rounded-xl">
+            <p class="text-xs font-bold text-blue-700 mb-1">Recommended Action (Tindakan Rekomendasi):</p>
+            <p class="text-sm text-blue-900">{{ managerSummary.recommended_action }}</p>
+          </div>
+          <!-- Footer info -->
+          <p v-if="verifiedAt" class="text-[11px] text-gray-400 text-right">
+            Diverifikasi oleh <span class="font-semibold text-gray-600">{{ verifiedByName ?? managerName }}</span>
+            pada {{ new Date(verifiedAt).toLocaleString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) }}
+          </p>
+        </div>
+
+        <!-- Belum ada summary -->
+        <div v-if="!managerSummary && !showVerifyForm" class="py-8 text-center text-gray-400 text-xs">
+          <svg class="w-10 h-10 mx-auto mb-2 text-gray-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+          Belum ada Manager Summary untuk crew ini.
+          <span v-if="isManagerOrAdmin" class="block mt-1 font-semibold text-[#1E3A5F] cursor-pointer hover:underline" @click="openVerifyForm">
+            Klik "Buat Summary" untuk memulai verifikasi.
+          </span>
+        </div>
+      </div>
+
+      <!-- ============================================================== -->
+      <!-- 5. RIWAYAT PERUBAHAN KOMPETENSI (AUDIT TRAIL)                   -->
       <!-- ============================================================== -->
       <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
         <h3 class="text-sm font-bold text-[#1E3A5F] mb-3">Riwayat Perubahan Kompetensi</h3>

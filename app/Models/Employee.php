@@ -11,7 +11,12 @@ class Employee extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['nik', 'name', 'job_role', 'unit_id', 'status'];
+    protected $fillable = ['nik', 'name', 'job_role', 'unit_id', 'status', 'manager_summary', 'verified_at', 'verified_by'];
+
+    protected $casts = [
+        'manager_summary' => 'array',
+        'verified_at' => 'datetime',
+    ];
 
     public function unit(): BelongsTo
     {
@@ -26,6 +31,11 @@ class Employee extends Model
     public function user(): HasMany
     {
         return $this->hasMany(User::class);
+    }
+
+    public function verifiedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'verified_by');
     }
 
     public function scopeActive($query)
