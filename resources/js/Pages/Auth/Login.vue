@@ -29,7 +29,7 @@ function fillDemo(email: string, pass: string = 'password123') {
     <div class="relative w-full lg:flex-1 h-1/3 sm:h-2/5 lg:h-full min-h-0 bg-[#0A1626] overflow-hidden flex flex-col justify-end p-6 sm:p-8 lg:p-10 xl:p-12 flex-shrink-0">
       <!-- Background Image dengan posisi Y dinaikkan (center 26%) agar tulisan GMFAeroAsia tepat di atas -->
       <img
-        src="/images/login-gmf.webp"
+        src="/images/hanggar-gmf.png"
         alt="GMF AeroAsia Maintenance Facility"
         class="absolute inset-0 w-full h-full object-cover filter contrast-[1.05] saturate-[1.12] brightness-[0.98] select-none pointer-events-none transition-all duration-500"
         style="object-position: center 26%;"
