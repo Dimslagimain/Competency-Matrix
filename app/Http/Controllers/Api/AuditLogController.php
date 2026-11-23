@@ -12,7 +12,7 @@ class AuditLogController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        if (! $user->isAdmin() && ! $user->isHC()) {
+        if (! $user->isAdmin() && ! $user->isHC() && ! $user->isManager()) {
             return response()->json(['message' => 'Forbidden.'], 403);
         }
 
@@ -21,6 +21,11 @@ class AuditLogController extends Controller
             'assessment.skill',
             'changedBy',
         ])->orderByDesc('changed_at');
+
+        if ($user->isManager()) {
+            $unitIds = $user->unitAccess()->pluck('units.id')->toArray();
+            $query->whereHas('assessment.employee', fn ($q) => $q->whereIn('unit_id', $unitIds));
+        }
 
         if ($request->filled('employee_id')) {
             $empId = $request->integer('employee_id');

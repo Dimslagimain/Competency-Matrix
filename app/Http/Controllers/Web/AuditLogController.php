@@ -13,11 +13,13 @@ class AuditLogController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        if (! $user->isAdmin() && ! $user->isHC()) {
+        if (! $user->isAdmin() && ! $user->isHC() && ! $user->isManager()) {
             abort(403);
         }
 
-        $units = Unit::all(['id', 'code', 'name']);
+        $units = $user->isManager()
+            ? $user->unitAccess()->get(['units.id', 'code', 'name'])
+            : Unit::all(['id', 'code', 'name']);
 
         return Inertia::render('AuditLog/Index', [
             'units' => $units,

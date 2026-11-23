@@ -14,7 +14,7 @@ class SkillAdminController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        if (! $user->isAdmin() && ! $user->isHC()) {
+        if (! $user->isAdmin() && ! $user->isHC() && ! $user->isManager()) {
             abort(403);
         }
 
