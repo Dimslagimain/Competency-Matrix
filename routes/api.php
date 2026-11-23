@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\SkillController;
 use App\Http\Controllers\Api\SnapshotController;
 use App\Http\Controllers\Api\TrendController;
 use App\Http\Controllers\Api\UnitController;
+use App\Http\Controllers\Api\UserController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -51,4 +52,10 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     // Settings
     Route::get('/settings', [SettingController::class, 'index']);
     Route::patch('/settings', [SettingController::class, 'update']);
+
+    // User management (admin only)
+    Route::get('/users', [UserController::class, 'index']);
+    Route::post('/users', [UserController::class, 'store']);
+    Route::patch('/users/{user}', [UserController::class, 'update']);
+    Route::delete('/users/{user}', [UserController::class, 'destroy']);
 });
