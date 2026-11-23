@@ -1,0 +1,7 @@
+nik,skill_code,current_level,target_level,is_exempt,note
+GMF-01001,SK-A01,3,4,0,Selesai training tahap 1
+GMF-01001,SK-A02,2,3,0,Sedang mengikuti OJT
+GMF-01001,SK-A03,X,X,1,Dikecualikan karena mutasi unit
+GMF-01002,SK-A01,4,4,0,Expert / Kandidat Trainer
+GMF-01002,SK-A02,1,3,0,Prioritas training Q1
+

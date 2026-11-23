@@ -1,0 +1,59 @@
+version: '3.8'
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gmf-competency-app
+    restart: unless-stopped
+    working_dir: /var/www
+    volumes:
+      - ./:/var/www
+    environment:
+      - DB_HOST=mysql
+      - DB_PORT=3306
+      - DB_DATABASE=gmf_competency_matrix
+      - DB_USERNAME=gmf_user
+      - DB_PASSWORD=secret
+    networks:
+      - gmf-network
+
+  nginx:
+    image: nginx:alpine
+    container_name: gmf-competency-nginx
+    restart: unless-stopped
+    ports:
+      - "8000:80"
+    volumes:
+      - ./:/var/www
+      - ./docker/nginx/conf.d:/etc/nginx/conf.d
+    depends_on:
+      - app
+    networks:
+      - gmf-network
+
+  mysql:
+    image: mysql:8.4
+    container_name: gmf-competency-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: gmf_competency_matrix
+      MYSQL_USER: gmf_user
+      MYSQL_PASSWORD: secret
+      MYSQL_ROOT_PASSWORD: rootsecret
+    ports:
+      - "3307:3306"
+    volumes:
+      - dbdata:/var/lib/mysql
+    networks:
+      - gmf-network
+
+networks:
+  gmf-network:
+    driver: bridge
+
+volumes:
+  dbdata:
+    driver: local
+

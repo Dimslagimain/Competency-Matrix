@@ -1,0 +1,337 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\BulkAssessmentRequest;
+use App\Http\Requests\UpdateAssessmentRequest;
+use App\Models\Assessment;
+use App\Models\AssessmentHistory;
+use App\Models\Employee;
+use App\Models\Skill;
+use App\Models\Unit;
+use App\Services\ScoringService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class MatrixController extends Controller
+{
+    public function __construct(private readonly ScoringService $scoring) {}
+
+    /**
+     * GET /api/matrix
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $unitId = $request->integer('unit_id');
+
+        if (! $user->hasUnitAccess($unitId)) {
+            return response()->json(['message' => 'Forbidden.'], 403);
+        }
+
+        $empQuery = Employee::where('unit_id', $unitId)->active();
+
+        if ($request->filled('job_role')) {
+            $empQuery->where('job_role', $request->string('job_role')->toString());
+        }
+        if ($request->filled('search')) {
+            $term = $request->string('search')->toString();
+            $empQuery->where(function ($q) use ($term) {
+                $q->where('name', 'like', "%{$term}%")
+                    ->orWhere('nik', 'like', "%{$term}%");
+            });
+        }
+
+        $employees = $empQuery->with('assessments')->get();
+
+        $skillQuery = Skill::where(fn ($q) => $q->where('unit_id', $unitId)->orWhereNull('unit_id'))
+            ->active()
+            ->orderBy('sort_order');
+
+        if ($request->filled('skill_category')) {
+            $skillQuery->where('category', $request->string('skill_category')->toString());
+        }
+        if ($request->filled('section')) {
+            $skillQuery->where('section', $request->string('section')->toString());
+        }
+        if ($request->filled('task_dimension')) {
+            $skillQuery->where('task_dimension', $request->string('task_dimension')->toString());
+        }
+
+        $skills = $skillQuery->get();
+
+        // Distinct sections and dimensions for filter options
+        $availableSections = Skill::where(fn ($q) => $q->where('unit_id', $unitId)->orWhereNull('unit_id'))
+            ->active()
+            ->whereNotNull('section')
+            ->distinct()
+            ->pluck('section');
+        $availableDimensions = Skill::where(fn ($q) => $q->where('unit_id', $unitId)->orWhereNull('unit_id'))
+            ->active()
+            ->whereNotNull('task_dimension')
+            ->distinct()
+            ->pluck('task_dimension');
+
+        // Build matrix
+        $matrix = [];
+        $assessmentMap = [];
+
+        foreach ($employees as $emp) {
+            $matrix[$emp->id] = [];
+            foreach ($skills as $skill) {
+                $matrix[$emp->id][$skill->id] = ['current_level' => null, 'target_level' => null, 'is_exempt' => false];
+            }
+        }
+
+        // Load all relevant assessments
+        $empIds = $employees->pluck('id')->toArray();
+        $skillIds = $skills->pluck('id')->toArray();
+
+        $assessments = Assessment::whereIn('employee_id', $empIds)
+            ->whereIn('skill_id', $skillIds)
+            ->get();
+
+        foreach ($assessments as $a) {
+            if (isset($matrix[$a->employee_id][$a->skill_id])) {
+                $matrix[$a->employee_id][$a->skill_id] = [
+                    'current_level' => $a->current_level,
+                    'target_level' => $a->target_level,
+                    'is_exempt' => (bool) $a->is_exempt,
+                ];
+            }
+            $assessmentMap[$a->employee_id][$a->skill_id] = [
+                'id' => $a->id,
+                'current_level' => $a->current_level,
+                'target_level' => $a->target_level,
+                'is_exempt' => (bool) $a->is_exempt,
+                'note' => $a->note,
+            ];
+        }
+
+        $empSummaries = $this->scoring->employeeSummaries($matrix);
+        $skillSummaries = $this->scoring->skillSummaries($matrix);
+
+        // Filter has_gap
+        if ($request->boolean('has_gap')) {
+            $employees = $employees->filter(fn ($e) => ($empSummaries[$e->id]['gap'] ?? 0) > 0)->values();
+        }
+
+        $employeeData = $employees->map(fn ($e) => [
+            'id' => $e->id,
+            'nik' => $e->nik,
+            'name' => $e->name,
+            'job_role' => $e->job_role,
+            'summary' => $empSummaries[$e->id] ?? ['count_capable' => 0, 'required_capable' => 0, 'gap' => 0, 'current_pct' => 0, 'target_pct' => 0],
+        ])->values();
+
+        $skillData = $skills->map(fn ($s) => [
+            'id' => $s->id,
+            'code' => $s->code,
+            'name' => $s->name,
+            'category' => $s->category,
+            'section' => $s->section,
+            'task_dimension' => $s->task_dimension,
+            'description' => $s->description,
+            'sort_order' => $s->sort_order,
+        ])->values();
+
+        return response()->json([
+            'employees' => $employeeData,
+            'skills' => $skillData,
+            'assessments' => $assessmentMap,
+            'skill_summaries' => $skillSummaries,
+            'available_sections' => $availableSections,
+            'available_dimensions' => $availableDimensions,
+        ]);
+    }
+
+    /**
+     * GET /api/matrix/cabin-sheet?employee_id=X
+     * Returns structured sheet data (Sections -> Components -> Dimensions) for Cabin Production
+     */
+    public function cabinSheet(Request $request): JsonResponse
+    {
+        $employeeId = $request->integer('employee_id');
+        $employee = Employee::with('unit')->findOrFail($employeeId);
+
+        $user = $request->user();
+        if (! $user->hasUnitAccess($employee->unit_id)) {
+            return response()->json(['message' => 'Forbidden.'], 403);
+        }
+
+        // Get all skills for this employee's unit
+        $skills = Skill::where(fn ($q) => $q->where('unit_id', $employee->unit_id)->orWhereNull('unit_id'))
+            ->active()
+            ->orderBy('sort_order')
+            ->get();
+        $assessments = Assessment::where('employee_id', $employee->id)->get()->keyBy('skill_id');
+
+        // Group technical skills by section and component
+        $sections = [];
+        $knowledge = [];
+
+        foreach ($skills as $skill) {
+            if ($skill->section === 'Knowledge') {
+                $a = $assessments->get($skill->id);
+                $knowledge[] = [
+                    'skill_id' => $skill->id,
+                    'code' => $skill->code,
+                    'name' => $skill->name,
+                    'assessment_id' => $a?->id,
+                    'current_level' => $a?->current_level,
+                    'target_level' => $a?->target_level,
+                    'note' => $a?->note,
+                ];
+
+                continue;
+            }
+
+            $secName = $skill->section ?: ($skill->category ?: 'General');
+            // Extract component name from "Component Name (Dimension)"
+            $compName = preg_replace('/\s*\([^)]*\)$/', '', $skill->name);
+
+            if (! isset($sections[$secName])) {
+                $sections[$secName] = [];
+            }
+            if (! isset($sections[$secName][$compName])) {
+                $sections[$secName][$compName] = [
+                    'component' => $compName,
+                    'tasks' => [],
+                ];
+            }
+
+            $dim = $skill->task_dimension ?: 'General';
+            $a = $assessments->get($skill->id);
+
+            $sections[$secName][$compName]['tasks'][$dim] = [
+                'skill_id' => $skill->id,
+                'skill_code' => $skill->code,
+                'assessment_id' => $a?->id,
+                'current_level' => $a?->current_level,
+                'target_level' => $a?->target_level,
+                'is_exempt' => (bool) ($a?->is_exempt ?? false),
+                'note' => $a?->note,
+            ];
+        }
+
+        // Transform sections into indexed array
+        $formattedSections = [];
+        foreach ($sections as $secName => $comps) {
+            $formattedSections[] = [
+                'name' => $secName,
+                'components' => array_values($comps),
+            ];
+        }
+
+        return response()->json([
+            'employee' => $employee,
+            'sections' => $formattedSections,
+            'knowledge' => $knowledge,
+            'dimensions' => ['Inspection', 'Replacement', 'Repair', 'Troubleshooting'],
+        ]);
+    }
+
+    /**
+     * PATCH /api/assessments/{assessment}
+     */
+    public function update(UpdateAssessmentRequest $request, Assessment $assessment): JsonResponse
+    {
+        $this->authorize('update', $assessment);
+
+        $data = $request->validated();
+        $data['updated_by'] = $request->user()->id;
+        $data['updated_at'] = now();
+
+        $assessment->update($data);
+        $assessment->load('employee', 'skill');
+
+        // Recalculate summaries for employee + skill
+        $empCells = Assessment::where('employee_id', $assessment->employee_id)
+            ->get()
+            ->map(fn ($a) => [
+                'current_level' => $a->current_level,
+                'target_level' => $a->target_level,
+                'is_exempt' => (bool) $a->is_exempt,
+            ])->toArray();
+
+        $skillCells = Assessment::where('skill_id', $assessment->skill_id)
+            ->get()
+            ->map(fn ($a) => [
+                'current_level' => $a->current_level,
+                'target_level' => $a->target_level,
+                'is_exempt' => (bool) $a->is_exempt,
+            ])->toArray();
+
+        return response()->json([
+            'assessment' => $assessment,
+            'employee_summary' => [
+                'count_capable' => $this->scoring->countCapable($empCells),
+                'required_capable' => $this->scoring->requiredCapable($empCells),
+                'gap' => $this->scoring->capabilityGap($empCells),
+                'current_pct' => round($this->scoring->currentScorePercent($empCells) * 100, 2),
+                'target_pct' => round($this->scoring->targetScorePercent($empCells) * 100, 2),
+            ],
+            'skill_summary' => [
+                'count_capable_staff' => $this->scoring->countCapableStaff($skillCells),
+                'required_staff' => $this->scoring->requiredStaff($skillCells),
+                'gap' => $this->scoring->skillGap($skillCells),
+                'current_pct' => round($this->scoring->currentSkillPercent($skillCells) * 100, 2),
+                'target_pct' => round($this->scoring->targetSkillPercent($skillCells) * 100, 2),
+            ],
+        ]);
+    }
+
+    /**
+     * POST /api/assessments/bulk
+     */
+    public function bulk(BulkAssessmentRequest $request): JsonResponse
+    {
+        $user = $request->user();
+        $rows = $request->validated()['assessments'];
+
+        DB::transaction(function () use ($rows, $user) {
+            foreach ($rows as $row) {
+                $existing = Assessment::where('employee_id', $row['employee_id'])
+                    ->where('skill_id', $row['skill_id'])
+                    ->first();
+
+                if ($existing) {
+                    $existing->update([
+                        'current_level' => array_key_exists('current_level', $row) ? $row['current_level'] : $existing->current_level,
+                        'target_level' => array_key_exists('target_level', $row) ? $row['target_level'] : $existing->target_level,
+                        'is_exempt' => array_key_exists('is_exempt', $row) ? $row['is_exempt'] : $existing->is_exempt,
+                        'note' => array_key_exists('note', $row) ? $row['note'] : $existing->note,
+                        'updated_by' => $user->id,
+                        'updated_at' => now(),
+                    ]);
+                } else {
+                    $new = Assessment::create([
+                        'employee_id' => $row['employee_id'],
+                        'skill_id' => $row['skill_id'],
+                        'current_level' => $row['current_level'] ?? null,
+                        'target_level' => $row['target_level'] ?? null,
+                        'is_exempt' => $row['is_exempt'] ?? false,
+                        'note' => $row['note'] ?? null,
+                        'updated_by' => $user->id,
+                        'updated_at' => now(),
+                    ]);
+
+                    AssessmentHistory::create([
+                        'assessment_id' => $new->id,
+                        'old_current' => null,
+                        'new_current' => $new->current_level,
+                        'old_target' => null,
+                        'new_target' => $new->target_level,
+                        'changed_by' => $user->id,
+                        'changed_at' => now(),
+                        'reason' => 'bulk update',
+                    ]);
+                }
+            }
+        });
+
+        return response()->json(['message' => 'Bulk update complete.'], 200);
+    }
+}

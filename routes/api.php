@@ -1,0 +1,53 @@
+<?php
+
+use App\Http\Controllers\Api\AuditLogController;
+use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\EmployeeController;
+use App\Http\Controllers\Api\ExportController;
+use App\Http\Controllers\Api\ImportController;
+use App\Http\Controllers\Api\MatrixController;
+use App\Http\Controllers\Api\RoleTemplateController;
+use App\Http\Controllers\Api\SettingController;
+use App\Http\Controllers\Api\SkillController;
+use App\Http\Controllers\Api\SnapshotController;
+use App\Http\Controllers\Api\TrendController;
+use App\Http\Controllers\Api\UnitController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+
+Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
+    // Current user info
+    Route::get('/user', function (Request $request) {
+        return $request->user()->load('employee');
+    });
+
+    // PRD §10: Core API Endpoints
+    Route::get('/dashboard', DashboardController::class);
+    Route::get('/matrix/cabin-sheet', [MatrixController::class, 'cabinSheet']);
+    Route::get('/matrix', [MatrixController::class, 'index']);
+    Route::patch('/assessments/{assessment}', [MatrixController::class, 'update']);
+    Route::post('/assessments/bulk', [MatrixController::class, 'bulk']);
+
+    // Master data & details
+    Route::apiResource('units', UnitController::class);
+    Route::apiResource('employees', EmployeeController::class);
+    Route::apiResource('skills', SkillController::class);
+    Route::apiResource('role-templates', RoleTemplateController::class)->only(['index', 'store', 'destroy']);
+
+    // Import & Export
+    Route::post('/import/preview', [ImportController::class, 'preview']);
+    Route::post('/import/commit', [ImportController::class, 'commit']);
+    Route::get('/export/matrix.xlsx', [ExportController::class, 'exportMatrix']);
+
+    // Trends & Snapshots
+    Route::get('/trends', [TrendController::class, 'index']);
+    Route::get('/trend', [TrendController::class, 'index']);
+    Route::post('/snapshots', [SnapshotController::class, 'store']);
+
+    // Audit Log
+    Route::get('/audit-log', [AuditLogController::class, 'index']);
+
+    // Settings
+    Route::get('/settings', [SettingController::class, 'index']);
+    Route::patch('/settings', [SettingController::class, 'update']);
+});

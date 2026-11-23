@@ -1,0 +1,733 @@
+<script setup lang="ts">
+import { ref, computed, onMounted, nextTick } from 'vue'
+import AppLayout from '@/Components/AppLayout.vue'
+import { LEVEL_COLORS, cellStyle, formatCell } from '@/lib/colors'
+import axios from 'axios'
+import * as echarts from 'echarts'
+
+interface Props {
+  employee_id: number
+  auth_user: any
+}
+
+const props = defineProps<Props>()
+
+const loading = ref(true)
+const employee = ref<any>(null)
+const managerName = ref('')
+const assessmentDate = ref('')
+const summary = ref<any>(null)
+const gaps = ref<Array<any>>([])
+const history = ref<Array<any>>([])
+const competencies = ref<Array<any>>([])
+const rawRadarData = ref<Array<any>>([])
+
+// Chart mode di kartu tengah-kiri: 'radar' atau 'bar'
+const chartMode = ref<'radar' | 'bar'>('radar')
+const radarChartRef = ref<HTMLDivElement | null>(null)
+const barChartRef = ref<HTMLDivElement | null>(null)
+let radarChart: echarts.ECharts | null = null
+let barChart: echarts.ECharts | null = null
+
+// Matriks Kompetensi yang Dinilai (Bagian Bawah-Kiri)
+const selectedMatrixSection = ref('')
+const matrixSearch = ref('')
+
+async function fetchEmployee() {
+  loading.value = true
+  try {
+    const res = await axios.get(`/api/employees/${props.employee_id}`)
+    employee.value = res.data.employee
+    managerName.value = res.data.manager_name || ''
+    assessmentDate.value = res.data.assessment_date || ''
+    summary.value = res.data.summary
+    gaps.value = res.data.gaps
+    history.value = res.data.history
+    competencies.value = res.data.competencies || []
+    rawRadarData.value = res.data.radar_data || []
+  } catch (err) {
+    console.error('Failed to load employee:', err)
+  } finally {
+    loading.value = false
+    await nextTick()
+    setTimeout(() => {
+      renderCurrentChart()
+    }, 80)
+  }
+}
+
+// Level distribution counts for this employee
+const levelCounts = computed(() => {
+  const counts = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, X: 0 }
+  competencies.value.forEach((c) => {
+    if (c.is_exempt) {
+      counts.X++
+    } else if (c.current_level !== null && c.current_level !== undefined && c.current_level in counts) {
+      counts[c.current_level as 0 | 1 | 2 | 3 | 4]++
+    }
+  })
+  return counts
+})
+
+// Check if this employee belongs to Cabin unit (has task dimensions)
+const isCabinUnit = computed(() => {
+  return competencies.value.some((c) => Boolean(c.task_dimension))
+})
+
+// Distinct sections (excluding Knowledge for technical matrix)
+const matrixSections = computed(() => {
+  const set = new Set<string>()
+  competencies.value.forEach((c) => {
+    const sec = c.section || c.category || ''
+    if (sec && sec !== 'Knowledge') {
+      set.add(sec)
+    }
+  })
+  return Array.from(set)
+})
+
+// Section breakdown list for distribution view & chart
+const sectionSummaryList = computed(() => {
+  const map = new Map<string, { name: string; total: number; capable: number; gap: number }>()
+  competencies.value.forEach((c) => {
+    const sec = c.section || c.category || 'General'
+    if (!map.has(sec)) {
+      map.set(sec, { name: sec, total: 0, capable: 0, gap: 0 })
+    }
+    const entry = map.get(sec)!
+    if (!c.is_exempt) {
+      entry.total++
+      if (c.current_level !== null && c.current_level >= 3) entry.capable++
+      if (c.target_level !== null && (c.current_level === null || c.current_level < c.target_level)) entry.gap++
+    }
+  })
+  return Array.from(map.values())
+})
+
+// Grouped rows for Cabin unit (Kompetensi yang dinilai)
+const cabinMatrixRows = computed(() => {
+  const map = new Map<string, { section: string; component: string; tasks: Record<string, any> }>()
+  competencies.value.forEach((c) => {
+    if (c.section === 'Knowledge' || c.category === 'Knowledge') return
+
+    const compName = c.skill_name.replace(/\s*\((Inspection|Replacement|Repair|Troubleshooting)\)\s*$/i, '').trim()
+    const sec = c.section || c.category || 'General'
+
+    if (selectedMatrixSection.value && sec !== selectedMatrixSection.value) return
+    if (matrixSearch.value) {
+      const q = matrixSearch.value.toLowerCase()
+      if (!compName.toLowerCase().includes(q) && !sec.toLowerCase().includes(q)) return
+    }
+
+    const key = `${sec}::${compName}`
+    if (!map.has(key)) {
+      map.set(key, {
+        section: sec,
+        component: compName,
+        tasks: {},
+      })
+    }
+
+    const dim = c.task_dimension || 'General'
+    map.get(key)!.tasks[dim] = c
+  })
+  return Array.from(map.values())
+})
+
+// General rows for non-cabin unit
+const generalMatrixRows = computed(() => {
+  return competencies.value.filter((c) => {
+    if (selectedMatrixSection.value && (c.section || c.category) !== selectedMatrixSection.value) return false
+    if (matrixSearch.value) {
+      const q = matrixSearch.value.toLowerCase()
+      if (!c.skill_name?.toLowerCase().includes(q) && !c.skill_code?.toLowerCase().includes(q)) return false
+    }
+    return true
+  })
+})
+
+// Knowledge competencies (AMM, CMM, IPC, etc.)
+const knowledgeCompetencies = computed(() => {
+  return competencies.value.filter((c) => c.section === 'Knowledge' || c.category === 'Knowledge')
+})
+
+// Radar chart indicators & data
+const radarIndicators = computed(() => {
+  if (isCabinUnit.value && sectionSummaryList.value.length > 0) {
+    return sectionSummaryList.value.map((s) => ({
+      name: s.name,
+      max: 4,
+    }))
+  }
+  return rawRadarData.value.slice(0, 15).map((d) => ({
+    name: d.skill_name.length > 18 ? d.skill_name.substring(0, 16) + '..' : d.skill_name,
+    max: 4,
+  }))
+})
+
+const radarCurrents = computed(() => {
+  if (isCabinUnit.value && sectionSummaryList.value.length > 0) {
+    return sectionSummaryList.value.map((s) => {
+      const skills = competencies.value.filter(
+        (c) => (c.section || c.category || 'General') === s.name && !c.is_exempt
+      )
+      if (skills.length === 0) return 0
+      const sum = skills.reduce((acc, c) => acc + (c.current_level ?? 0), 0)
+      return Number((sum / skills.length).toFixed(1))
+    })
+  }
+  return rawRadarData.value.slice(0, 15).map((d) => d.current_level ?? 0)
+})
+
+const radarTargets = computed(() => {
+  if (isCabinUnit.value && sectionSummaryList.value.length > 0) {
+    return sectionSummaryList.value.map((s) => {
+      const skills = competencies.value.filter(
+        (c) => (c.section || c.category || 'General') === s.name && !c.is_exempt
+      )
+      if (skills.length === 0) return 3
+      const sum = skills.reduce((acc, c) => acc + (c.target_level ?? 3), 0)
+      return Number((sum / skills.length).toFixed(1))
+    })
+  }
+  return rawRadarData.value.slice(0, 15).map((d) => d.target_level ?? 3)
+})
+
+function renderCurrentChart() {
+  if (chartMode.value === 'radar') {
+    renderRadar()
+  } else {
+    renderBar()
+  }
+}
+
+function switchChartMode(mode: 'radar' | 'bar') {
+  chartMode.value = mode
+  nextTick(() => {
+    setTimeout(() => {
+      renderCurrentChart()
+    }, 50)
+  })
+}
+
+function renderRadar() {
+  if (!radarChartRef.value) return
+  if (!radarChart) {
+    radarChart = echarts.init(radarChartRef.value)
+  }
+
+  radarChart.setOption({
+    title: {
+      text: 'Radar Kompetensi Pegawai (Current vs Target Level)',
+      left: 'center',
+      textStyle: { fontSize: 12, color: '#1E3A5F', fontWeight: 'bold' },
+    },
+    tooltip: { trigger: 'item' },
+    legend: { bottom: 0, data: ['Tingkat Capaian Saat Ini', 'Target Minimum'] },
+    radar: {
+      indicator: radarIndicators.value,
+      radius: '62%',
+      splitNumber: 4,
+      axisName: { color: '#4B5563', fontSize: 10, fontWeight: 'bold' },
+    },
+    series: [
+      {
+        name: 'Analisis Kompetensi Pegawai',
+        type: 'radar',
+        data: [
+          {
+            value: radarCurrents.value,
+            name: 'Tingkat Capaian Saat Ini',
+            itemStyle: { color: '#5CB85C' },
+            areaStyle: { color: '#5CB85C', opacity: 0.25 },
+          },
+          {
+            value: radarTargets.value,
+            name: 'Target Minimum',
+            itemStyle: { color: '#1E3A5F' },
+            lineStyle: { type: 'dashed', width: 2 },
+          },
+        ],
+      },
+    ],
+  })
+}
+
+function renderBar() {
+  if (!barChartRef.value) return
+  if (!barChart) {
+    barChart = echarts.init(barChartRef.value)
+  }
+
+  const names = sectionSummaryList.value.map((s) => s.name)
+  const capablePcts = sectionSummaryList.value.map((s) =>
+    s.total > 0 ? Math.round((s.capable / s.total) * 100) : 0
+  )
+  const targetPcts = sectionSummaryList.value.map(() => 75)
+
+  barChart.setOption({
+    title: {
+      text: 'Persentase Capaian Kompeten per Bidang / Seksi (Target 75%)',
+      left: 'center',
+      textStyle: { fontSize: 12, color: '#1E3A5F', fontWeight: 'bold' },
+    },
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      formatter: '{b}<br/>Capaian Mampu: <b>{c}%</b>',
+    },
+    legend: { bottom: 0, data: ['Capaian Saat Ini (%)', 'Target Standar (75%)'] },
+    grid: { top: 35, right: 15, bottom: 40, left: 45 },
+    xAxis: {
+      type: 'category',
+      data: names,
+      axisLabel: { interval: 0, rotate: names.length > 6 ? 25 : 0, fontSize: 10 },
+    },
+    yAxis: {
+      type: 'value',
+      max: 100,
+      axisLabel: { formatter: '{value}%', fontSize: 10 },
+    },
+    series: [
+      {
+        name: 'Capaian Saat Ini (%)',
+        type: 'bar',
+        data: capablePcts,
+        itemStyle: {
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: '#5CB85C' },
+            { offset: 1, color: '#3d8b3d' },
+          ]),
+          borderRadius: [4, 4, 0, 0],
+        },
+      },
+      {
+        name: 'Target Standar (75%)',
+        type: 'line',
+        data: targetPcts,
+        itemStyle: { color: '#C00000' },
+        lineStyle: { type: 'dashed', width: 2 },
+      },
+    ],
+  })
+}
+
+onMounted(() => {
+  fetchEmployee()
+  window.addEventListener('resize', () => {
+    radarChart?.resize()
+    barChart?.resize()
+  })
+})
+</script>
+
+<template>
+  <AppLayout>
+    <template #header>
+      <div class="flex items-center gap-3">
+        <a href="/matrix" class="p-1 rounded-lg hover:bg-gray-200 text-gray-500 transition">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+          </svg>
+        </a>
+        <h1 class="text-xl font-bold text-[#1E3A5F]">Detail Profil Pegawai & Matriks Kompetensi</h1>
+      </div>
+    </template>
+
+    <div v-if="loading" class="p-12 text-center text-gray-400">
+      Memuat profil pegawai & matriks kompetensi...
+    </div>
+
+    <div v-else-if="employee" class="space-y-6">
+      <!-- ============================================================== -->
+      <!-- 1. EMPLOYEE PROFILE HEADER (Persis Format Excel Gambar 1)       -->
+      <!-- ============================================================== -->
+      <div class="bg-white rounded-xl border border-gray-300 shadow-sm overflow-hidden flex flex-col md:flex-row items-stretch">
+        <!-- Tabel Profil Kiri (Excel Standard) -->
+        <div class="flex-1 border-r border-gray-200">
+          <div class="bg-[#DCE6F1] px-5 py-2.5 text-sm font-bold text-gray-900 border-b border-gray-300 flex items-center justify-between">
+            <span>Employee Profile:</span>
+            <span class="text-xs font-semibold text-gray-600 bg-white/60 px-2 py-0.5 rounded border border-gray-300">
+              GMF AeroAsia Competency Record
+            </span>
+          </div>
+          <table class="w-full text-xs border-collapse">
+            <tbody>
+              <tr class="border-b border-gray-200">
+                <td class="w-36 sm:w-44 py-2 px-4 font-semibold text-gray-700 bg-gray-50/70 border-r border-gray-200">
+                  NOPEG
+                </td>
+                <td class="py-2 px-4 font-mono font-bold text-gray-900">
+                  {{ employee.nik }}
+                </td>
+              </tr>
+              <tr class="border-b border-gray-200">
+                <td class="w-36 sm:w-44 py-2 px-4 font-semibold text-gray-700 bg-gray-50/70 border-r border-gray-200">
+                  Employee Name
+                </td>
+                <td class="py-2 px-4 font-bold text-[#1E3A5F] text-sm">
+                  {{ employee.name }}
+                </td>
+              </tr>
+              <tr class="border-b border-gray-200">
+                <td class="w-36 sm:w-44 py-2 px-4 font-semibold text-gray-700 bg-gray-50/70 border-r border-gray-200">
+                  Position
+                </td>
+                <td class="py-2 px-4 font-medium text-gray-800">
+                  {{ employee.job_role }}
+                </td>
+              </tr>
+              <tr class="border-b border-gray-200">
+                <td class="w-36 sm:w-44 py-2 px-4 font-semibold text-gray-700 bg-gray-50/70 border-r border-gray-200">
+                  Unit
+                </td>
+                <td class="py-2 px-4 font-medium text-gray-800">
+                  {{ employee.unit?.name }}
+                </td>
+              </tr>
+              <tr class="border-b border-gray-200">
+                <td class="w-36 sm:w-44 py-2 px-4 font-semibold text-gray-700 bg-gray-50/70 border-r border-gray-200">
+                  Manager
+                </td>
+                <td class="py-2 px-4 font-medium text-gray-800 flex items-center justify-between">
+                  <span>{{ managerName || 'Manager ' + (employee.unit?.name ?? 'Unit') }}</span>
+                  <span class="inline-flex items-center gap-1 text-[10px] bg-emerald-50 text-emerald-700 font-bold px-2 py-0.5 rounded-full border border-emerald-200">
+                    <span>✓ Verified by Manager</span>
+                  </span>
+                </td>
+              </tr>
+              <tr>
+                <td class="w-36 sm:w-44 py-2 px-4 font-semibold text-gray-700 bg-gray-50/70 border-r border-gray-200">
+                  Date
+                </td>
+                <td class="py-2 px-4 font-medium text-gray-800">
+                  {{ assessmentDate || new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- KPI Score Summary Kanan -->
+        <div class="w-full md:w-80 bg-gray-50/60 p-5 flex flex-col justify-center border-t md:border-t-0 border-gray-200 gap-3">
+          <div class="grid grid-cols-2 gap-3 text-center">
+            <div class="bg-white p-3 rounded-xl border border-gray-200 shadow-xs">
+              <span class="block text-[10px] uppercase font-bold text-gray-500">Current Score</span>
+              <span class="text-2xl font-black text-green-600">{{ summary?.current_pct }}%</span>
+            </div>
+            <div class="bg-white p-3 rounded-xl border border-gray-200 shadow-xs">
+              <span class="block text-[10px] uppercase font-bold text-gray-500">Target Score</span>
+              <span class="text-2xl font-black text-[#1E3A5F]">{{ summary?.target_pct }}%</span>
+            </div>
+          </div>
+          <div class="bg-white p-3 rounded-xl border border-gray-200 shadow-xs text-center">
+            <span class="block text-[10px] uppercase font-bold text-gray-500">Capability Gap</span>
+            <span :class="['text-2xl font-black', (summary?.gap ?? 0) > 0 ? 'text-red-600' : 'text-gray-400']">
+              {{ summary?.gap }}
+            </span>
+            <span class="block text-[10px] text-gray-400 mt-0.5">Kompetensi yang butuh peningkatan</span>
+          </div>
+          <div class="flex items-center justify-between text-xs text-gray-600 px-1 font-semibold">
+            <span>Kompeten (L≥3):</span>
+            <span class="font-bold text-[#1E3A5F]">{{ summary?.count_capable }} / {{ summary?.required_capable }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============================================================== -->
+      <!-- 2. BARIS TENGAH: GRAFIK KOMPETENSI CREW (KIRI) & GAP LIST (KANAN) -->
+      <!-- ============================================================== -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+        <!-- KIRI: GRAFIK DARI KOMPETENSI CREW (Pengganti Gambar 2 menjadi Grafik) -->
+        <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm flex flex-col h-[440px]">
+          <!-- Card Header & Switcher Mode Grafik -->
+          <div class="flex items-center justify-between pb-3 border-b border-gray-200 gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <h3 class="text-sm font-bold text-[#1E3A5F]">Grafik Analisis Kompetensi Crew</h3>
+                <span class="text-[10px] font-bold bg-blue-50 text-[#1E3A5F] px-2 py-0.5 rounded-full border border-blue-200">
+                  {{ competencies.length }} Skill
+                </span>
+              </div>
+              <p class="text-[11px] text-gray-500 mt-0.5">Visualisasi capaian kompetensi pegawai vs target standar</p>
+            </div>
+
+            <!-- Switcher: Radar vs Bar Chart -->
+            <div class="flex items-center bg-gray-100 p-0.5 rounded-lg border border-gray-200 text-xs">
+              <button
+                @click="switchChartMode('radar')"
+                :class="[
+                  'px-2.5 py-1 rounded-md text-[11px] font-semibold transition',
+                  chartMode === 'radar' ? 'bg-[#1E3A5F] text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'
+                ]"
+              >
+                Radar Kompetensi
+              </button>
+              <button
+                @click="switchChartMode('bar')"
+                :class="[
+                  'px-2.5 py-1 rounded-md text-[11px] font-semibold transition',
+                  chartMode === 'bar' ? 'bg-[#1E3A5F] text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'
+                ]"
+              >
+                Capaian per Seksi
+              </button>
+            </div>
+          </div>
+
+          <!-- CAPAIAN LEVEL pills -->
+          <div class="py-2.5 flex items-center justify-between gap-1 flex-wrap border-b border-gray-100 text-[11px]">
+            <span class="inline-flex items-center gap-1 font-semibold text-gray-600 text-[10px] uppercase">
+              CAPAIAN LEVEL:
+            </span>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="px-2 py-0.5 rounded text-[11px] font-bold text-white shadow-xs" :style="{ backgroundColor: LEVEL_COLORS[0].bg }" title="Level 0: No Competency">
+                L0: {{ levelCounts[0] }}
+              </span>
+              <span class="px-2 py-0.5 rounded text-[11px] font-bold text-white shadow-xs" :style="{ backgroundColor: LEVEL_COLORS[1].bg }" title="Level 1: Basic">
+                L1: {{ levelCounts[1] }}
+              </span>
+              <span class="px-2 py-0.5 rounded text-[11px] font-bold text-white shadow-xs" :style="{ backgroundColor: LEVEL_COLORS[2].bg }" title="Level 2: Intermediate">
+                L2: {{ levelCounts[2] }}
+              </span>
+              <span class="px-2 py-0.5 rounded text-[11px] font-bold text-white shadow-xs" :style="{ backgroundColor: LEVEL_COLORS[3].bg }" title="Level 3: Capable">
+                L3: {{ levelCounts[3] }}
+              </span>
+              <span class="px-2 py-0.5 rounded text-[11px] font-bold text-white shadow-xs" :style="{ backgroundColor: LEVEL_COLORS[4].bg }" title="Level 4: Expert / Trainer">
+                L4: {{ levelCounts[4] }}
+              </span>
+              <span class="px-2 py-0.5 rounded text-[11px] font-bold text-white shadow-xs" :style="{ backgroundColor: LEVEL_COLORS['X'].bg }" title="Exempt / Dikecualikan">
+                X: {{ levelCounts.X }}
+              </span>
+            </div>
+          </div>
+
+          <!-- Chart Area -->
+          <div class="flex-1 w-full p-2 flex items-center justify-center">
+            <div v-show="chartMode === 'radar'" ref="radarChartRef" class="w-full h-72"></div>
+            <div v-show="chartMode === 'bar'" ref="barChartRef" class="w-full h-72"></div>
+          </div>
+        </div>
+
+        <!-- KANAN: DAFTAR GAP & KEBUTUHAN TRAINING -->
+        <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm flex flex-col h-[440px]">
+          <div class="flex items-center justify-between pb-3 border-b border-gray-200">
+            <div>
+              <h3 class="text-sm font-bold text-[#1E3A5F]">Daftar Gap & Kebutuhan Training</h3>
+              <p class="text-[11px] text-gray-500 mt-0.5">Kompetensi yang belum memenuhi target minimum</p>
+            </div>
+            <span class="text-xs font-bold text-red-600 bg-red-50 border border-red-200 px-2.5 py-1 rounded-full">
+              {{ gaps.length }} Gap Ditemukan
+            </span>
+          </div>
+
+          <div class="flex-1 overflow-y-auto space-y-2 pt-3">
+            <div
+              v-for="gap in gaps"
+              :key="gap.skill_id"
+              class="p-3 bg-red-50/60 border border-red-200 rounded-lg flex items-center justify-between text-xs hover:bg-red-50 transition"
+            >
+              <div>
+                <div class="font-bold text-red-900">{{ gap.skill_name }}</div>
+                <div class="text-gray-500 text-[11px] mt-0.5">
+                  Current: <span class="font-bold text-gray-700">L{{ gap.current_level ?? 0 }}</span> → Target: <span class="font-bold text-[#1E3A5F]">L{{ gap.target_level }}</span>
+                </div>
+              </div>
+              <span class="px-2.5 py-1 bg-red-600 text-white rounded-lg font-bold text-xs shadow-xs">
+                Gap: {{ gap.gap }} level
+              </span>
+            </div>
+            <div v-if="gaps.length === 0" class="p-8 text-center text-gray-400 text-xs">
+              Pegawai telah mencapai seluruh target kompetensi.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============================================================== -->
+      <!-- 3. BARIS BAWAH: KOMPETENSI YANG DINILAI (KIRI) & REGULASI (KANAN) -->
+      <!-- ============================================================== -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+        <!-- KIRI (2 Kolom): KOMPETENSI YANG DINILAI DARI CREW -->
+        <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm lg:col-span-2 flex flex-col h-[440px]">
+          <!-- Card Header & Filter -->
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-3 border-b border-gray-200 gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-[#1E3A5F]">Kompetensi yang Dinilai (Matriks Teknis Crew)</h3>
+              <p class="text-[11px] text-gray-500 mt-0.5">Seluruh kompetensi kerja teknis per seksi kabin dan sub-task</p>
+            </div>
+            <!-- Toolbar Filter -->
+            <div class="flex items-center gap-2">
+              <select
+                v-if="matrixSections.length > 1"
+                v-model="selectedMatrixSection"
+                class="text-xs border border-gray-300 rounded-lg px-2 py-1 focus:ring-1 focus:ring-[#1E3A5F] outline-none max-w-[140px]"
+              >
+                <option value="">Semua Seksi</option>
+                <option v-for="sec in matrixSections" :key="sec" :value="sec">{{ sec }}</option>
+              </select>
+              <input
+                v-model="matrixSearch"
+                placeholder="Cari komponen / tugas..."
+                class="text-xs border border-gray-300 rounded-lg px-2.5 py-1 focus:ring-1 focus:ring-[#1E3A5F] outline-none w-44"
+              />
+            </div>
+          </div>
+
+          <!-- Matriks Grid Table -->
+          <div class="flex-1 overflow-y-auto rounded-lg border border-gray-200 mt-3">
+            <!-- Mode Cabin Production: Seksi x 4 Sub-task (INSP, REPL, REPR, TRBL) -->
+            <table v-if="isCabinUnit" class="w-full text-left text-xs border-collapse">
+              <thead class="bg-gray-100 text-gray-700 font-bold uppercase text-[10px] tracking-wider sticky top-0 z-10 border-b border-gray-200 shadow-xs">
+                <tr>
+                  <th class="px-3 py-2 bg-gray-100 sticky left-0 z-20">KOMPONEN</th>
+                  <th class="px-2 py-2 text-center min-w-[50px]">INSP</th>
+                  <th class="px-2 py-2 text-center min-w-[50px]">REPL</th>
+                  <th class="px-2 py-2 text-center min-w-[50px]">REPR</th>
+                  <th class="px-2 py-2 text-center min-w-[50px]">TRBL</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-100 font-sans">
+                <tr v-for="row in cabinMatrixRows" :key="row.section + '::' + row.component" class="hover:bg-blue-50/30 transition">
+                  <td class="px-3 py-2 font-medium text-gray-900 bg-white sticky left-0 z-10 text-[11px] truncate max-w-[200px]" :title="`${row.section} - ${row.component}`">
+                    <span class="text-[9px] block text-gray-400 uppercase font-semibold leading-none">{{ row.section }}</span>
+                    <span>{{ row.component }}</span>
+                  </td>
+                  <!-- 4 Sub-task Dimensions with colored cell badge (INSP, REPL, REPR, TRBL) -->
+                  <td
+                    v-for="dim in ['Inspection', 'Replacement', 'Repair', 'Troubleshooting']"
+                    :key="dim"
+                    class="p-1.5 text-center"
+                  >
+                    <span
+                      v-if="row.tasks[dim]"
+                      class="inline-block w-9 py-0.5 rounded text-[11px] font-bold text-center select-none shadow-xs"
+                      :style="cellStyle(row.tasks[dim].current_level, row.tasks[dim].is_exempt)"
+                      :title="`${dim}: Level ${row.tasks[dim].is_exempt ? 'X' : (row.tasks[dim].current_level ?? '-')} (Target: ${row.tasks[dim].target_level ?? '-'})`"
+                    >
+                      {{ formatCell(row.tasks[dim].current_level, row.tasks[dim].target_level, row.tasks[dim].is_exempt) }}
+                    </span>
+                    <span v-else class="text-gray-300 font-mono text-[10px]">—</span>
+                  </td>
+                </tr>
+                <tr v-if="cabinMatrixRows.length === 0">
+                  <td colspan="5" class="p-8 text-center text-gray-400 text-xs">
+                    Tidak ada komponen yang cocok dengan pencarian.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+
+            <!-- Mode General Unit: Skill Code, Name, Cur, Tar, Gap, Status -->
+            <table v-else class="w-full text-left text-xs border-collapse">
+              <thead class="bg-gray-100 text-gray-700 font-bold uppercase text-[10px] tracking-wider sticky top-0 z-10 border-b border-gray-200 shadow-xs">
+                <tr>
+                  <th class="px-3 py-2 bg-gray-100 sticky left-0 z-20">Kompetensi</th>
+                  <th class="px-2 py-2 text-center">Cur</th>
+                  <th class="px-2 py-2 text-center">Tar</th>
+                  <th class="px-2 py-2 text-center">Gap</th>
+                  <th class="px-2 py-2 text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-100">
+                <tr v-for="c in generalMatrixRows" :key="c.skill_id" class="hover:bg-blue-50/30 transition">
+                  <td class="px-3 py-1.5 text-gray-900 font-medium max-w-[200px] truncate" :title="c.skill_name">
+                    <span class="text-[9px] block text-gray-400 font-mono">{{ c.skill_code }}</span>
+                    <span>{{ c.skill_name }}</span>
+                  </td>
+                  <td class="px-2 py-1 text-center whitespace-nowrap">
+                    <span
+                      class="inline-block px-2 py-0.5 rounded text-[11px] font-bold text-center shadow-xs"
+                      :style="cellStyle(c.current_level, c.is_exempt)"
+                    >
+                      {{ c.is_exempt ? 'X' : (c.current_level ?? '-') }}
+                    </span>
+                  </td>
+                  <td class="px-2 py-1 text-center font-bold text-gray-700 text-[11px]">
+                    {{ c.target_level ?? '-' }}
+                  </td>
+                  <td class="px-2 py-1 text-center font-bold text-[11px]">
+                    <span v-if="!c.is_exempt && c.target_level !== null && (c.current_level === null || c.current_level < c.target_level)" class="text-red-600">
+                      -{{ Math.max(0, c.target_level - (c.current_level ?? 0)) }}
+                    </span>
+                    <span v-else class="text-gray-300">—</span>
+                  </td>
+                  <td class="px-2 py-1 text-center whitespace-nowrap">
+                    <span v-if="c.is_exempt" class="text-[10px] text-gray-500 font-semibold bg-gray-100 px-1.5 py-0.5 rounded">Exempt</span>
+                    <span v-else-if="c.current_level >= 3" class="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded">✓ Capable</span>
+                    <span v-else class="text-[10px] text-red-600 font-semibold bg-red-50 px-1.5 py-0.5 rounded">Need Training</span>
+                  </td>
+                </tr>
+                <tr v-if="generalMatrixRows.length === 0">
+                  <td colspan="5" class="p-8 text-center text-gray-400 text-xs">
+                    Tidak ada kompetensi yang cocok dengan pencarian.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- KANAN (1 Kolom): AREA PENGETAHUAN MANUAL & REGULASI -->
+        <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm flex flex-col h-[440px]">
+          <div class="pb-3 border-b border-gray-200">
+            <h3 class="text-sm font-bold text-[#1E3A5F]">Area Pengetahuan Manual & Regulasi</h3>
+            <p class="text-[11px] text-gray-500 mt-0.5">Dokumentasi teknis pesawat udara (Aircraft Manuals)</p>
+          </div>
+          <div class="flex-1 overflow-y-auto space-y-2 pt-3">
+            <div
+              v-for="k in knowledgeCompetencies"
+              :key="k.skill_id"
+              class="p-3 bg-gray-50 rounded-lg border border-gray-200 flex items-center justify-between text-xs hover:bg-gray-100/60 transition"
+            >
+              <div>
+                <span class="font-bold text-gray-800 block text-[11px]">{{ k.skill_name }}</span>
+                <span class="text-[10px] text-gray-500 font-mono">{{ k.skill_code }}</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span
+                  class="px-2.5 py-0.5 rounded text-[11px] font-bold text-white shadow-xs"
+                  :style="{ backgroundColor: LEVEL_COLORS[k.current_level ?? 0]?.bg }"
+                >
+                  L{{ k.current_level ?? 0 }}
+                </span>
+                <span class="text-[11px] font-bold text-gray-400">/ L{{ k.target_level }}</span>
+              </div>
+            </div>
+            <div v-if="knowledgeCompetencies.length === 0" class="p-8 text-center text-gray-400 text-xs">
+              Tidak ada modul pengetahuan umum khusus untuk unit ini.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============================================================== -->
+      <!-- 4. RIWAYAT PERUBAHAN KOMPETENSI (AUDIT TRAIL)                   -->
+      <!-- ============================================================== -->
+      <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+        <h3 class="text-sm font-bold text-[#1E3A5F] mb-3">Riwayat Perubahan Kompetensi</h3>
+        <div class="space-y-2.5">
+          <div
+            v-for="h in history"
+            :key="h.id"
+            class="flex items-start gap-3 text-xs border-l-2 border-[#1E3A5F] pl-3 py-1"
+          >
+            <div class="text-gray-400 min-w-[130px] font-mono text-[11px]">
+              {{ new Date(h.changed_at).toLocaleString('id-ID') }}
+            </div>
+            <div class="flex-1">
+              <span class="font-bold text-gray-800">{{ h.assessment?.skill?.name }}:</span>
+              Current (L{{ h.old_current ?? '-' }} → L{{ h.new_current ?? '-' }}),
+              Target (L{{ h.old_target ?? '-' }} → L{{ h.new_target ?? '-' }})
+              <span v-if="h.reason" class="text-gray-500 italic block mt-0.5">Alasan: {{ h.reason }}</span>
+            </div>
+            <div class="text-gray-500 font-medium">Oleh: {{ h.changed_by?.name || 'Sistem' }}</div>
+          </div>
+          <div v-if="history.length === 0" class="text-center py-4 text-gray-400 text-xs">
+            Belum ada riwayat perubahan asesmen untuk pegawai ini.
+          </div>
+        </div>
+      </div>
+    </div>
+  </AppLayout>
+</template>
