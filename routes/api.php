@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\EmployeeController;
 use App\Http\Controllers\Api\ExportController;
+use App\Http\Controllers\Api\GoogleFormSyncController;
 use App\Http\Controllers\Api\ImportController;
 use App\Http\Controllers\Api\MatrixController;
 use App\Http\Controllers\Api\RoleTemplateController;
@@ -52,6 +53,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     // Settings
     Route::get('/settings', [SettingController::class, 'index']);
     Route::patch('/settings', [SettingController::class, 'update']);
+
+    // Google Form Sync
+    Route::post('/sync/google-form', [GoogleFormSyncController::class, 'sync']);
 
     // User management (admin only)
     Route::get('/users', [UserController::class, 'index']);

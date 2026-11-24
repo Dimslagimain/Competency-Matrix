@@ -13,6 +13,39 @@ const saving = ref(false)
 const message = ref('')
 const errorMsg = ref('')
 
+// ─── GOOGLE FORM SYNC ────────────────────────────────────────────────────────
+const gformUrl = ref('https://docs.google.com/spreadsheets/d/1aJ9R9nrgItw0k5Wcmsdb4keibgXNqk8RnXf4X6qsC4U/edit?usp=sharing')
+const gformSyncing = ref(false)
+const gformSuccessMsg = ref('')
+const gformErrorMsg = ref('')
+const gformResult = ref<any>(null)
+
+async function syncGoogleForm() {
+  if (!gformUrl.value) {
+    gformErrorMsg.value = 'URL Google Sheet tidak boleh kosong.'
+    return
+  }
+  gformSyncing.value = true
+  gformSuccessMsg.value = ''
+  gformErrorMsg.value = ''
+  gformResult.value = null
+
+  try {
+    const res = await axios.post('/api/sync/google-form', {
+      url: gformUrl.value,
+    })
+    gformResult.value = res.data
+    gformSuccessMsg.value = res.data.message || 'Sinkronisasi Google Form berhasil!'
+  } catch (err: any) {
+    gformErrorMsg.value = err?.response?.data?.message || 'Gagal melakukan sinkronisasi dengan Google Sheet.'
+    if (err?.response?.data) {
+      gformResult.value = err.response.data
+    }
+  } finally {
+    gformSyncing.value = false
+  }
+}
+
 async function save() {
   saving.value = true
   message.value = ''
@@ -206,6 +239,131 @@ onMounted(fetchUsers)
             </button>
           </div>
         </form>
+      </div>
+
+      <!-- ─── GOOGLE FORM SYNC CARD ──────────────────────────────────────── -->
+      <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+        <!-- Header -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="p-1.5 rounded-lg bg-emerald-50 text-emerald-600">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+              </span>
+              <h2 class="text-base font-semibold text-gray-800">Sinkronisasi Nilai Google Form (Sheet)</h2>
+            </div>
+            <p class="text-xs text-gray-500 mt-1">Perbarui nilai penilaian kompetensi pegawai secara langsung dari respon Google Sheet berdasarkan Nopeg/NIK.</p>
+          </div>
+        </div>
+
+        <!-- Info Rule Notice -->
+        <div class="mb-4 p-3 bg-blue-50/70 text-blue-800 rounded-lg text-xs border border-blue-200 flex items-start gap-2">
+          <svg class="w-4 h-4 text-blue-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <div>
+            <span class="font-bold">Aturan Validasi Ketat:</span> Hanya pegawai dengan <strong>Nopeg (NIK)</strong> yang sudah terdaftar di database yang akan diperbarui nilainya. Data baris dengan Nopeg yang belum ada di database akan <strong>otomatis dilewati</strong> (tidak akan membuat pegawai baru).
+          </div>
+        </div>
+
+        <!-- Input Form -->
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs font-semibold text-gray-700 mb-1">
+              URL Google Sheet Respon Form
+            </label>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input
+                v-model="gformUrl"
+                type="url"
+                placeholder="https://docs.google.com/spreadsheets/d/.../edit?usp=sharing"
+                class="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/40"
+              />
+              <button
+                type="button"
+                :disabled="gformSyncing || !gformUrl"
+                @click="syncGoogleForm"
+                class="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-semibold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition disabled:opacity-50 shrink-0 shadow-xs cursor-pointer"
+              >
+                <svg v-if="gformSyncing" class="animate-spin -ml-1 mr-1 h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                <span>{{ gformSyncing ? 'Sedang Memproses...' : 'Tarik & Sinkronkan Nilai' }}</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Alert Success / Error -->
+          <div v-if="gformSuccessMsg" class="p-3 bg-emerald-50 text-emerald-800 rounded-lg text-xs font-medium border border-emerald-200">
+            {{ gformSuccessMsg }}
+          </div>
+          <div v-if="gformErrorMsg" class="p-3 bg-red-50 text-red-800 rounded-lg text-xs font-medium border border-red-200">
+            {{ gformErrorMsg }}
+          </div>
+
+          <!-- Result Details Panel -->
+          <div v-if="gformResult && gformResult.success" class="mt-4 pt-4 border-t border-gray-100 space-y-4">
+            <!-- Metrics Summary Cards -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div class="bg-gray-50 p-3 rounded-lg border border-gray-200/80">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-gray-500">Total Baris Form</div>
+                <div class="text-xl font-bold text-gray-800 mt-0.5">{{ gformResult.total_rows }}</div>
+              </div>
+              <div class="bg-emerald-50/60 p-3 rounded-lg border border-emerald-200/80">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Pegawai Diperbarui</div>
+                <div class="text-xl font-bold text-emerald-700 mt-0.5">{{ gformResult.matched_count }}</div>
+              </div>
+              <div class="bg-blue-50/60 p-3 rounded-lg border border-blue-200/80">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-blue-700">Nilai Skill Diperbarui</div>
+                <div class="text-xl font-bold text-blue-700 mt-0.5">{{ gformResult.updated_assessments_count }}</div>
+              </div>
+              <div class="bg-amber-50/60 p-3 rounded-lg border border-amber-200/80">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-amber-700">Dilewati (Tidak Terdaftar)</div>
+                <div class="text-xl font-bold text-amber-700 mt-0.5">{{ gformResult.skipped_count }}</div>
+              </div>
+            </div>
+
+            <!-- Skipped Employees List -->
+            <div v-if="gformResult.skipped_employees && gformResult.skipped_employees.length > 0" class="border border-amber-200 rounded-lg bg-amber-50/30 overflow-hidden">
+              <div class="px-4 py-2 bg-amber-100/60 text-amber-800 text-xs font-semibold flex items-center justify-between">
+                <span>Daftar Pegawai yang Dilewati (Nopeg Tidak Terdaftar di Database):</span>
+                <span class="text-[11px] font-normal text-amber-700">{{ gformResult.skipped_employees.length }} orang</span>
+              </div>
+              <div class="max-h-40 overflow-y-auto divide-y divide-amber-100 text-xs">
+                <div v-for="(skip, sIdx) in gformResult.skipped_employees" :key="sIdx" class="px-4 py-2 flex items-center justify-between text-gray-700">
+                  <div class="flex items-center gap-2">
+                    <span class="font-mono font-bold text-amber-900 bg-amber-100/80 px-1.5 py-0.5 rounded text-[11px]">{{ skip.nik }}</span>
+                    <span>{{ skip.name }}</span>
+                  </div>
+                  <span class="text-amber-700 italic text-[11px]">{{ skip.reason }}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Matched Employees List -->
+            <div v-if="gformResult.matched_employees && gformResult.matched_employees.length > 0" class="border border-emerald-200 rounded-lg bg-emerald-50/30 overflow-hidden">
+              <div class="px-4 py-2 bg-emerald-100/60 text-emerald-800 text-xs font-semibold flex items-center justify-between">
+                <span>Daftar Pegawai yang Berhasil Diperbarui:</span>
+                <span class="text-[11px] font-normal text-emerald-700">{{ gformResult.matched_employees.length }} orang</span>
+              </div>
+              <div class="max-h-40 overflow-y-auto divide-y divide-emerald-100 text-xs">
+                <div v-for="(emp, eIdx) in gformResult.matched_employees" :key="eIdx" class="px-4 py-2 flex items-center justify-between text-gray-700">
+                  <div class="flex items-center gap-2">
+                    <span class="font-mono font-bold text-emerald-900 bg-emerald-100/80 px-1.5 py-0.5 rounded text-[11px]">{{ emp.nik }}</span>
+                    <span class="font-medium text-gray-900">{{ emp.name }}</span>
+                  </div>
+                  <span class="text-emerald-700 font-semibold text-[11px]">{{ emp.updated_skills }} skill diperbarui</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- ─── USER MANAGEMENT CARD ──────────────────────────────────────── -->
