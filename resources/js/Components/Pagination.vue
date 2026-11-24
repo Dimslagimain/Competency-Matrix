@@ -34,14 +34,27 @@ const emit = defineEmits<{
   (e: 'pageChange', page: number, url: string | null): void
 }>()
 
-function isPrevious(label: string): boolean {
-  const l = label.toLowerCase()
-  return l.includes('previous') || l.includes('&laquo;') || l.includes('«')
+function isPrevious(label: string, idx?: number): boolean {
+  if (idx === 0) return true
+  const l = (label || '').toLowerCase()
+  return (
+    l.includes('previous') ||
+    l.includes('prev') ||
+    l.includes('sebelum') ||
+    l.includes('&laquo;') ||
+    l.includes('«')
+  )
 }
 
-function isNext(label: string): boolean {
-  const l = label.toLowerCase()
-  return l.includes('next') || l.includes('&raquo;') || l.includes('»')
+function isNext(label: string, idx?: number, totalLinks?: number): boolean {
+  if (totalLinks !== undefined && idx === totalLinks - 1) return true
+  const l = (label || '').toLowerCase()
+  return (
+    l.includes('next') ||
+    l.includes('selanjut') ||
+    l.includes('&raquo;') ||
+    l.includes('»')
+  )
 }
 
 function isDots(label: string): boolean {
@@ -99,7 +112,7 @@ function handleClick(link: PaginationLink) {
       <template v-for="(link, idx) in links" :key="idx">
         <!-- Previous Button -->
         <button
-          v-if="isPrevious(link.label)"
+          v-if="isPrevious(link.label, idx)"
           type="button"
           :disabled="!link.url"
           @click="handleClick(link)"
@@ -115,12 +128,12 @@ function handleClick(link: PaginationLink) {
           <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
           </svg>
-          <span class="hidden sm:inline">Previous</span>
+          <span>Previous</span>
         </button>
 
         <!-- Next Button -->
         <button
-          v-else-if="isNext(link.label)"
+          v-else-if="isNext(link.label, idx, links.length)"
           type="button"
           :disabled="!link.url"
           @click="handleClick(link)"
@@ -133,7 +146,7 @@ function handleClick(link: PaginationLink) {
           title="Next"
           aria-label="Next"
         >
-          <span class="hidden sm:inline">Next</span>
+          <span>Next</span>
           <svg class="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
           </svg>

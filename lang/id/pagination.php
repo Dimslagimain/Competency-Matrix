@@ -1,6 +1,6 @@
 <?php
 
 return [
-    'previous' => 'Sebelumnya',
-    'next' => 'Selanjutnya',
+    'previous' => 'Previous',
+    'next' => 'Next',
 ];
