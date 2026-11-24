@@ -109,13 +109,13 @@ function handleClick(link: PaginationLink) {
               ? 'text-gray-600 hover:text-[#1E3A5F] hover:bg-gray-100 active:scale-95'
               : 'text-gray-300 cursor-not-allowed bg-transparent'
           ]"
-          title="Halaman Sebelumnya"
-          aria-label="Halaman Sebelumnya"
+          title="Previous"
+          aria-label="Previous"
         >
           <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
           </svg>
-          <span class="hidden sm:inline">Sebelumnya</span>
+          <span class="hidden sm:inline">Previous</span>
         </button>
 
         <!-- Next Button -->
@@ -130,10 +130,10 @@ function handleClick(link: PaginationLink) {
               ? 'text-gray-600 hover:text-[#1E3A5F] hover:bg-gray-100 active:scale-95'
               : 'text-gray-300 cursor-not-allowed bg-transparent'
           ]"
-          title="Halaman Selanjutnya"
-          aria-label="Halaman Selanjutnya"
+          title="Next"
+          aria-label="Next"
         >
-          <span class="hidden sm:inline">Selanjutnya</span>
+          <span class="hidden sm:inline">Next</span>
           <svg class="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
           </svg>
