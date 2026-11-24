@@ -21,13 +21,14 @@ class GoogleFormSyncService
         $url = trim($url);
         if (preg_match('/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/', $url, $matches)) {
             $spreadsheetId = $matches[1];
-            // Extract gid if present
-            $gid = '0';
+            // Extract gid only if explicitly present
             if (preg_match('/[#&?]gid=([0-9]+)/', $url, $gidMatches)) {
                 $gid = $gidMatches[1];
+
+                return "https://docs.google.com/spreadsheets/d/{$spreadsheetId}/export?format=csv&gid={$gid}";
             }
 
-            return "https://docs.google.com/spreadsheets/d/{$spreadsheetId}/export?format=csv&gid={$gid}";
+            return "https://docs.google.com/spreadsheets/d/{$spreadsheetId}/export?format=csv";
         }
 
         return $url;
