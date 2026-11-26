@@ -182,34 +182,50 @@ class MatrixController extends Controller
             ->active()
             ->orderBy('sort_order')
             ->get();
-        $assessmentQuery = Assessment::where('employee_id', $employee->id);
 
-        if ($request->filled('fleet_type')) {
-            $fleetTypeFilter = $request->string('fleet_type')->toString();
-            $normalizedFilter = $this->normalizeFleetToken($fleetTypeFilter);
-            $assessmentQuery->where(function ($q) use ($normalizedFilter) {
-                $q->where('fleet_type', $normalizedFilter)
-                    ->orWhereNull('fleet_type');
-            });
-        }
+        $baseAssessments = Assessment::where('employee_id', $employee->id)
+            ->whereNull('fleet_type')
+            ->get()
+            ->keyBy('skill_id');
 
-        $assessments = $assessmentQuery->get()->keyBy('skill_id');
+        $fleetAssessments = $request->filled('fleet_type')
+            ? Assessment::where('employee_id', $employee->id)
+                ->where('fleet_type', $this->normalizeFleetToken($request->string('fleet_type')->toString()))
+                ->get()
+                ->keyBy('skill_id')
+            : collect();
 
         // Group technical skills by section and component
         $sections = [];
         $knowledge = [];
 
         foreach ($skills as $skill) {
+            $baseA = $baseAssessments->get($skill->id);
+
+            if ($request->filled('fleet_type')) {
+                $fleetA = $fleetAssessments->get($skill->id);
+                $cur = $fleetA?->current_level;
+                $tar = $fleetA?->target_level ?? $baseA?->target_level ?? 3;
+                $isExempt = (bool) ($fleetA?->is_exempt ?? false);
+                $aId = $fleetA?->id;
+                $note = $fleetA?->note;
+            } else {
+                $cur = $baseA?->current_level;
+                $tar = $baseA?->target_level ?? 3;
+                $isExempt = (bool) ($baseA?->is_exempt ?? false);
+                $aId = $baseA?->id;
+                $note = $baseA?->note;
+            }
+
             if ($skill->section === 'Knowledge') {
-                $a = $assessments->get($skill->id);
                 $knowledge[] = [
                     'skill_id' => $skill->id,
                     'code' => $skill->code,
                     'name' => $skill->name,
-                    'assessment_id' => $a?->id,
-                    'current_level' => $a?->current_level,
-                    'target_level' => $a?->target_level,
-                    'note' => $a?->note,
+                    'assessment_id' => $aId,
+                    'current_level' => $cur,
+                    'target_level' => $tar,
+                    'note' => $note,
                 ];
 
                 continue;
@@ -230,16 +246,15 @@ class MatrixController extends Controller
             }
 
             $dim = $skill->task_dimension ?: 'General';
-            $a = $assessments->get($skill->id);
 
             $sections[$secName][$compName]['tasks'][$dim] = [
                 'skill_id' => $skill->id,
                 'skill_code' => $skill->code,
-                'assessment_id' => $a?->id,
-                'current_level' => $a?->current_level,
-                'target_level' => $a?->target_level,
-                'is_exempt' => (bool) ($a?->is_exempt ?? false),
-                'note' => $a?->note,
+                'assessment_id' => $aId,
+                'current_level' => $cur,
+                'target_level' => $tar,
+                'is_exempt' => $isExempt,
+                'note' => $note,
             ];
         }
 

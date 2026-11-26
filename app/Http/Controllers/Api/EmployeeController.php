@@ -62,36 +62,66 @@ class EmployeeController extends Controller
 
         $employee->load('unit');
 
-        // Load assessments optionally filtered by fleet_type
-        $assessmentQuery = Assessment::where('employee_id', $employee->id)->with('skill');
+        $fleetTypeFilter = $request->filled('fleet_type')
+            ? $this->normalizeFleetToken($request->string('fleet_type')->toString())
+            : null;
 
-        if ($request->filled('fleet_type')) {
-            $fleetTypeFilter = $request->string('fleet_type')->toString();
-            $normalizedFilter = $this->normalizeFleetToken($fleetTypeFilter);
-            $assessmentQuery->where(function ($q) use ($normalizedFilter) {
-                $q->where('fleet_type', $normalizedFilter)
-                    ->orWhereNull('fleet_type');
-            });
-        }
+        // Base assessments (fleet_type = null) for target levels and default values
+        $baseAssessments = Assessment::where('employee_id', $employee->id)
+            ->whereNull('fleet_type')
+            ->get()
+            ->keyBy('skill_id');
 
-        $employeeAssessments = $assessmentQuery->get();
+        // Assessments for requested fleet (if filter set)
+        $fleetAssessments = $fleetTypeFilter
+            ? Assessment::where('employee_id', $employee->id)
+                ->where('fleet_type', $fleetTypeFilter)
+                ->get()
+                ->keyBy('skill_id')
+            : collect();
 
         // Radar chart data: all skills for this employee's unit
         $skills = Skill::where(fn ($q) => $q->where('unit_id', $employee->unit_id)->orWhereNull('unit_id'))
             ->active()
             ->orderBy('sort_order')
             ->get();
-        $assessmentsMap = $employeeAssessments->keyBy('skill_id');
 
         $radarData = [];
         $gaps = [];
         $cells = [];
+        $competencies = [];
 
         foreach ($skills as $skill) {
-            $a = $assessmentsMap->get($skill->id);
-            $cur = $a?->current_level;
-            $tar = $a?->target_level;
-            $isExempt = (bool) ($a?->is_exempt ?? false);
+            $baseA = $baseAssessments->get($skill->id);
+
+            if ($fleetTypeFilter) {
+                $fleetA = $fleetAssessments->get($skill->id);
+                // When filtered by a specific fleet:
+                // current_level comes strictly from that fleet's self-assessment
+                $cur = $fleetA?->current_level;
+                $tar = $fleetA?->target_level ?? $baseA?->target_level ?? 3;
+                $isExempt = (bool) ($fleetA?->is_exempt ?? false);
+                $assessmentObj = $fleetA ?? $baseA;
+            } else {
+                // When viewing "Semua Fleet":
+                // If base has current_level, use it; otherwise fallback to any latest fleet assessment
+                if ($baseA && $baseA->current_level !== null) {
+                    $cur = $baseA->current_level;
+                    $tar = $baseA->target_level ?? 3;
+                    $isExempt = (bool) $baseA->is_exempt;
+                    $assessmentObj = $baseA;
+                } else {
+                    $anyFleetA = Assessment::where('employee_id', $employee->id)
+                        ->where('skill_id', $skill->id)
+                        ->whereNotNull('current_level')
+                        ->latest('id')
+                        ->first();
+                    $cur = $anyFleetA?->current_level ?? $baseA?->current_level;
+                    $tar = $anyFleetA?->target_level ?? $baseA?->target_level ?? 3;
+                    $isExempt = (bool) ($anyFleetA?->is_exempt ?? $baseA?->is_exempt ?? false);
+                    $assessmentObj = $anyFleetA ?? $baseA;
+                }
+            }
 
             $radarData[] = [
                 'skill_id' => $skill->id,
@@ -117,24 +147,6 @@ class EmployeeController extends Controller
                 'target_level' => $tar,
                 'is_exempt' => $isExempt,
             ];
-        }
-
-        // Summary
-        $summary = [
-            'count_capable' => $this->scoring->countCapable($cells),
-            'required_capable' => $this->scoring->requiredCapable($cells),
-            'gap' => $this->scoring->capabilityGap($cells),
-            'current_pct' => round($this->scoring->currentScorePercent($cells) * 100, 2),
-            'target_pct' => round($this->scoring->targetScorePercent($cells) * 100, 2),
-        ];
-
-        // Full list of competencies for this employee
-        $competencies = [];
-        foreach ($skills as $skill) {
-            $a = $assessmentsMap->get($skill->id);
-            $cur = $a?->current_level;
-            $tar = $a?->target_level;
-            $isExempt = (bool) ($a?->is_exempt ?? false);
 
             $competencies[] = [
                 'skill_id' => $skill->id,
@@ -146,14 +158,23 @@ class EmployeeController extends Controller
                 'current_level' => $cur,
                 'target_level' => $tar,
                 'is_exempt' => $isExempt,
-                'notes' => $a?->notes,
-                'verified_by_manager' => (bool) ($a?->verified_by_manager ?? false),
-                'assessment_id' => $a?->id,
+                'notes' => $assessmentObj?->note,
+                'verified_by_manager' => (bool) ($assessmentObj?->verified_by_manager ?? false),
+                'assessment_id' => $assessmentObj?->id,
             ];
         }
 
+        // Summary
+        $summary = [
+            'count_capable' => $this->scoring->countCapable($cells),
+            'required_capable' => $this->scoring->requiredCapable($cells),
+            'gap' => $this->scoring->capabilityGap($cells),
+            'current_pct' => round($this->scoring->currentScorePercent($cells) * 100, 2),
+            'target_pct' => round($this->scoring->targetScorePercent($cells) * 100, 2),
+        ];
+
         // Recent history for this employee's assessments
-        $assessmentIds = $employeeAssessments->pluck('id')->toArray();
+        $assessmentIds = Assessment::where('employee_id', $employee->id)->pluck('id')->toArray();
         $history = AssessmentHistory::with(['assessment.skill', 'changedBy'])
             ->whereIn('assessment_id', $assessmentIds)
             ->orderByDesc('changed_at')

@@ -12,7 +12,8 @@ interface Props {
 
 const props = defineProps<Props>()
 
-const loading = ref(true)
+const initialLoading = ref(true)
+const fleetLoading = ref(false)
 const employee = ref<any>(null)
 const managerName = ref('')
 const assessmentDate = ref('')
@@ -80,8 +81,12 @@ let barChart: echarts.ECharts | null = null
 const selectedMatrixSection = ref('')
 const matrixSearch = ref('')
 
-async function fetchEmployee() {
-  loading.value = true
+async function fetchEmployee(isInitial = false) {
+  if (isInitial) {
+    initialLoading.value = true
+  } else {
+    fleetLoading.value = true
+  }
   try {
     const res = await axios.get(`/api/employees/${props.employee_id}`, {
       params: {
@@ -105,11 +110,12 @@ async function fetchEmployee() {
   } catch (err) {
     console.error('Failed to load employee:', err)
   } finally {
-    loading.value = false
+    if (isInitial) initialLoading.value = false
+    fleetLoading.value = false
     await nextTick()
     setTimeout(() => {
       renderCurrentChart()
-    }, 80)
+    }, 50)
   }
 }
 
@@ -269,13 +275,19 @@ function switchChartMode(mode: 'radar' | 'bar') {
 
 function renderRadar() {
   if (!radarChartRef.value) return
-  if (!radarChart) {
-    radarChart = echarts.init(radarChartRef.value)
+
+  if (radarChart) {
+    radarChart.dispose()
+    radarChart = null
   }
+
+  radarChart = echarts.init(radarChartRef.value)
 
   radarChart.setOption({
     title: {
-      text: 'Radar Kompetensi Pegawai (Current vs Target Level)',
+      text: selectedFleetType.value
+        ? `Radar Kompetensi (${selectedFleetType.value}) - Current vs Target`
+        : 'Radar Kompetensi Pegawai (Current vs Target Level)',
       left: 'center',
       textStyle: { fontSize: 12, color: '#1E3A5F', fontWeight: 'bold' },
     },
@@ -307,14 +319,20 @@ function renderRadar() {
         ],
       },
     ],
-  })
+  }, true)
+
+  radarChart.resize()
 }
 
 function renderBar() {
   if (!barChartRef.value) return
-  if (!barChart) {
-    barChart = echarts.init(barChartRef.value)
+
+  if (barChart) {
+    barChart.dispose()
+    barChart = null
   }
+
+  barChart = echarts.init(barChartRef.value)
 
   const names = sectionSummaryList.value.map((s) => s.name)
   const capablePcts = sectionSummaryList.value.map((s) =>
@@ -324,7 +342,9 @@ function renderBar() {
 
   barChart.setOption({
     title: {
-      text: 'Persentase Capaian Kompeten per Bidang / Seksi (Target 75%)',
+      text: selectedFleetType.value
+        ? `Capaian Kompeten per Bidang (${selectedFleetType.value}) - Target 75%`
+        : 'Persentase Capaian Kompeten per Bidang / Seksi (Target 75%)',
       left: 'center',
       textStyle: { fontSize: 12, color: '#1E3A5F', fontWeight: 'bold' },
     },
@@ -366,11 +386,13 @@ function renderBar() {
         lineStyle: { type: 'dashed', width: 2 },
       },
     ],
-  })
+  }, true)
+
+  barChart.resize()
 }
 
 onMounted(() => {
-  fetchEmployee()
+  fetchEmployee(true)
   window.addEventListener('resize', () => {
     radarChart?.resize()
     barChart?.resize()
@@ -378,7 +400,7 @@ onMounted(() => {
 })
 
 watch(selectedFleetType, () => {
-  fetchEmployee()
+  fetchEmployee(false)
 })
 </script>
 
@@ -395,11 +417,11 @@ watch(selectedFleetType, () => {
       </div>
     </template>
 
-    <div v-if="loading" class="p-12 text-center text-gray-400">
+    <div v-if="initialLoading" class="p-12 text-center text-gray-400">
       Memuat profil pegawai & matriks kompetensi...
     </div>
 
-    <div v-else-if="employee" class="space-y-6">
+    <div v-else-if="employee" class="space-y-6" :class="{ 'opacity-60 transition-opacity': fleetLoading }">
       <!-- ============================================================== -->
       <!-- 1. EMPLOYEE PROFILE HEADER (Persis Format Excel Gambar 1)       -->
       <!-- ============================================================== -->
@@ -542,11 +564,16 @@ watch(selectedFleetType, () => {
             <div>
               <div class="flex items-center gap-2">
                 <h3 class="text-sm font-bold text-[#1E3A5F]">Grafik Analisis Kompetensi Crew</h3>
+                <span v-if="selectedFleetType" class="text-xs font-bold text-[#0284C7] bg-sky-50 px-2 py-0.5 rounded border border-sky-200">
+                  {{ selectedFleetType }}
+                </span>
                 <span class="text-[10px] font-bold bg-blue-50 text-[#1E3A5F] px-2 py-0.5 rounded-full border border-blue-200">
-                  {{ competencies.length }} Skill
+                  {{ selectedFleetType ? competencies.filter(c => c.current_level !== null).length : competencies.length }} Skill
                 </span>
               </div>
-              <p class="text-[11px] text-gray-500 mt-0.5">Visualisasi capaian kompetensi pegawai vs target standar</p>
+              <p class="text-[11px] text-gray-500 mt-0.5">
+                {{ selectedFleetType ? `Visualisasi capaian kompetensi armada ${selectedFleetType} vs target standar` : 'Visualisasi capaian kompetensi pegawai vs target standar' }}
+              </p>
             </div>
 
             <!-- Switcher: Radar vs Bar Chart -->
@@ -650,11 +677,31 @@ watch(selectedFleetType, () => {
           <!-- Card Header & Filter -->
           <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-3 border-b border-gray-200 gap-2">
             <div>
-              <h3 class="text-sm font-bold text-[#1E3A5F]">Kompetensi yang Dinilai (Matriks Teknis Crew)</h3>
-              <p class="text-[11px] text-gray-500 mt-0.5">Seluruh kompetensi kerja teknis per seksi kabin dan sub-task</p>
+              <div class="flex items-center gap-2">
+                <h3 class="text-sm font-bold text-[#1E3A5F]">Kompetensi yang Dinilai (Matriks Teknis Crew)</h3>
+                <span v-if="selectedFleetType" class="text-xs font-bold text-white bg-[#0284C7] px-2 py-0.5 rounded-md shadow-xs">
+                  {{ selectedFleetType }}
+                </span>
+              </div>
+              <p class="text-[11px] text-gray-500 mt-0.5">
+                {{ selectedFleetType ? `Menampilkan penilaian mandiri teknis crew untuk armada ${selectedFleetType}` : 'Seluruh kompetensi kerja teknis per seksi kabin dan sub-task' }}
+              </p>
             </div>
             <!-- Toolbar Filter -->
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+              <!-- Fleet Filter in Card 3 -->
+              <select
+                v-if="availableFleetTypes.length > 0"
+                v-model="selectedFleetType"
+                class="text-xs border border-gray-300 rounded-lg px-2.5 py-1 focus:ring-1 focus:ring-[#1E3A5F] outline-none font-semibold text-[#1E3A5F] bg-blue-50/60"
+                title="Saring matriks teknis berdasarkan Fleet Type"
+              >
+                <option value="">Semua Fleet</option>
+                <option v-for="ft in availableFleetTypes" :key="ft" :value="ft">
+                  Fleet: {{ ft }}
+                </option>
+              </select>
+
               <select
                 v-if="matrixSections.length > 1"
                 v-model="selectedMatrixSection"
@@ -697,12 +744,12 @@ watch(selectedFleetType, () => {
                     class="p-1.5 text-center"
                   >
                     <span
-                      v-if="row.tasks[dim]"
+                      v-if="row.tasks[dim] && (row.tasks[dim].current_level !== null || row.tasks[dim].is_exempt)"
                       class="inline-block w-9 py-0.5 rounded text-[11px] font-bold text-center select-none shadow-xs"
                       :style="cellStyle(row.tasks[dim].current_level, row.tasks[dim].is_exempt)"
                       :title="`${dim}: Level ${row.tasks[dim].is_exempt ? 'X' : (row.tasks[dim].current_level ?? '-')} (Target: ${row.tasks[dim].target_level ?? '-'})`"
                     >
-                      {{ formatCell(row.tasks[dim].current_level, row.tasks[dim].target_level, row.tasks[dim].is_exempt) }}
+                      {{ formatCell(row.tasks[dim].current_level, null, row.tasks[dim].is_exempt) }}
                     </span>
                     <span v-else class="text-gray-300 font-mono text-[10px]">—</span>
                   </td>
@@ -734,11 +781,13 @@ watch(selectedFleetType, () => {
                   </td>
                   <td class="px-2 py-1 text-center whitespace-nowrap">
                     <span
+                      v-if="c.is_exempt || c.current_level !== null"
                       class="inline-block px-2 py-0.5 rounded text-[11px] font-bold text-center shadow-xs"
                       :style="cellStyle(c.current_level, c.is_exempt)"
                     >
-                      {{ c.is_exempt ? 'X' : (c.current_level ?? '-') }}
+                      {{ c.is_exempt ? 'X' : c.current_level }}
                     </span>
+                    <span v-else class="text-gray-300 font-mono text-[10px]">—</span>
                   </td>
                   <td class="px-2 py-1 text-center font-bold text-gray-700 text-[11px]">
                     {{ c.target_level ?? '-' }}

@@ -171,6 +171,15 @@ class GoogleFormSyncTest extends TestCase
         $emp->refresh();
         $this->assertStringContainsString('A330', $emp->fleet_type);
         $this->assertStringContainsString('A330 NEO', $emp->fleet_type);
+
+        // Test Employee show API returns specific levels per fleet type
+        $showA330 = $this->actingAs($admin)->getJson("/api/employees/{$emp->id}?fleet_type=A330");
+        $showA330->assertStatus(200)
+            ->assertJsonPath('competencies.0.current_level', 3);
+
+        $showNeo = $this->actingAs($admin)->getJson("/api/employees/{$emp->id}?fleet_type=A330+NEO");
+        $showNeo->assertStatus(200)
+            ->assertJsonPath('competencies.0.current_level', 2);
     }
 
     public function test_sync_handles_level_zero(): void
