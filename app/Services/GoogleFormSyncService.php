@@ -19,6 +19,20 @@ class GoogleFormSyncService
     public function normalizeToCsvUrl(string $url): string
     {
         $url = trim($url);
+
+        // Handle "Publish to the web" URLs: .../spreadsheets/d/e/2PACX-.../pub?output=csv or /pubhtml
+        if (str_contains($url, '/spreadsheets/d/e/')) {
+            $url = str_replace('/pubhtml', '/pub', $url);
+            if (! str_contains($url, 'output=csv')) {
+                $separator = str_contains($url, '?') ? '&' : '?';
+
+                return $url.$separator.'output=csv';
+            }
+
+            return $url;
+        }
+
+        // Handle standard Google Sheet share URLs: .../spreadsheets/d/{id}/edit
         if (preg_match('/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/', $url, $matches)) {
             $spreadsheetId = $matches[1];
             // Extract gid only if explicitly present

@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\Skill;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\GoogleFormSyncService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -141,5 +142,19 @@ class GoogleFormSyncTest extends TestCase
         $this->assertEquals(4, $assessment->current_level);
 
         $this->assertDatabaseMissing('employees', ['nik' => '111222']);
+    }
+
+    public function test_published_csv_urls_are_preserved_correctly(): void
+    {
+        $service = new GoogleFormSyncService;
+
+        $pubCsv = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQeN6MRwZCJOOZJcmXRrI09FNCZ1f4e9_nRjA2dgfw5f3ohOFNJTFsEZxF/pub?output=csv';
+        $this->assertEquals($pubCsv, $service->normalizeToCsvUrl($pubCsv));
+
+        $pubHtml = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTest/pubhtml';
+        $this->assertEquals('https://docs.google.com/spreadsheets/d/e/2PACX-1vTest/pub?output=csv', $service->normalizeToCsvUrl($pubHtml));
+
+        $shareUrl = 'https://docs.google.com/spreadsheets/d/1aJ9R9nrgItw0k5Wcmsdb4keibgXNqk8RnXf4X6qsC4U/edit?usp=sharing';
+        $this->assertEquals('https://docs.google.com/spreadsheets/d/1aJ9R9nrgItw0k5Wcmsdb4keibgXNqk8RnXf4X6qsC4U/export?format=csv', $service->normalizeToCsvUrl($shareUrl));
     }
 }
