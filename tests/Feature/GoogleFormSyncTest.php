@@ -279,4 +279,92 @@ class GoogleFormSyncTest extends TestCase
         $shareUrl = 'https://docs.google.com/spreadsheets/d/1aJ9R9nrgItw0k5Wcmsdb4keibgXNqk8RnXf4X6qsC4U/edit?usp=sharing';
         $this->assertEquals('https://docs.google.com/spreadsheets/d/1aJ9R9nrgItw0k5Wcmsdb4keibgXNqk8RnXf4X6qsC4U/export?format=csv', $service->normalizeToCsvUrl($shareUrl));
     }
+
+    public function test_guest_and_non_admin_cannot_approve_unregistered_employees(): void
+    {
+        $res = $this->postJson('/api/sync/google-form/approve', [
+            'employees' => [
+                ['nik' => '999111', 'name' => 'New Guy'],
+            ],
+        ]);
+        $res->assertStatus(401);
+
+        $manager = User::factory()->create(['role' => 'manager']);
+        $res = $this->actingAs($manager)->postJson('/api/sync/google-form/approve', [
+            'employees' => [
+                ['nik' => '999111', 'name' => 'New Guy'],
+            ],
+        ]);
+        $res->assertStatus(403);
+    }
+
+    public function test_admin_can_approve_and_import_unregistered_employee(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $unit = Unit::create(['code' => 'TNL-3', 'name' => 'Line Maintenance TNL-3']);
+
+        $skill = Skill::create([
+            'code' => 'CP-SEAT-01-INS',
+            'name' => 'Seat Cover (Inspection)',
+            'section' => 'Seat',
+            'task_dimension' => 'Inspection',
+            'is_active' => true,
+        ]);
+
+        $csvContent = implode("\n", [
+            'Timestamp,Employee ID,Employee Name,Position,Unit,Manager,Date,Fleet Type,Seat - Inspection [Seat Cover]',
+            '26/11/2026 12:00:00,12345,Zildan Ganteng,Senior Aircraft,TNL - 3,Novita,26/11/2026,B737,3 - Advanced',
+        ]);
+
+        Http::fake([
+            'docs.google.com/*' => Http::response($csvContent, 200),
+        ]);
+
+        // Step 1: Initial sync detects 12345 as unregistered
+        $resSync = $this->actingAs($admin)->postJson('/api/sync/google-form', [
+            'url' => 'https://docs.google.com/spreadsheets/d/test-sheet/edit',
+        ]);
+
+        $resSync->assertStatus(200)
+            ->assertJsonPath('matched_count', 0)
+            ->assertJsonPath('skipped_count', 1);
+
+        $this->assertDatabaseMissing('employees', ['nik' => '12345']);
+
+        // Step 2: Admin approves employee 12345 with unit TNL-3
+        $resApprove = $this->actingAs($admin)->postJson('/api/sync/google-form/approve', [
+            'url' => 'https://docs.google.com/spreadsheets/d/test-sheet/edit',
+            'employees' => [
+                [
+                    'nik' => '12345',
+                    'name' => 'Zildan Ganteng',
+                    'job_role' => 'Senior Aircraft',
+                    'unit_id' => $unit->id,
+                    'fleet_type' => 'B737',
+                ],
+            ],
+        ]);
+
+        $resApprove->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('approved_new_employees_count', 1)
+            ->assertJsonPath('matched_count', 1)
+            ->assertJsonPath('skipped_count', 0);
+
+        // Employee should now exist in the database
+        $newEmp = Employee::where('nik', '12345')->first();
+        $this->assertNotNull($newEmp);
+        $this->assertEquals('Zildan Ganteng', $newEmp->name);
+        $this->assertEquals('Senior Aircraft', $newEmp->job_role);
+        $this->assertEquals($unit->id, $newEmp->unit_id);
+        $this->assertEquals('B737', $newEmp->fleet_type);
+
+        // Their assessments should now be recorded
+        $assessment = Assessment::where('employee_id', $newEmp->id)
+            ->where('skill_id', $skill->id)
+            ->where('fleet_type', '737')
+            ->first();
+        $this->assertNotNull($assessment);
+        $this->assertEquals(3, $assessment->current_level);
+    }
 }

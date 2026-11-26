@@ -6,6 +6,7 @@ use App\Models\Assessment;
 use App\Models\AssessmentHistory;
 use App\Models\Employee;
 use App\Models\Skill;
+use App\Models\Unit;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -103,6 +104,8 @@ class GoogleFormSyncService
         $empNameCol = null;
         $timestampCol = null;
         $fleetTypeCol = null;
+        $positionCol = null;
+        $unitCol = null;
 
         foreach ($headerRow as $idx => $colName) {
             $c = strtolower(trim($colName));
@@ -114,6 +117,10 @@ class GoogleFormSyncService
                 $timestampCol = $idx;
             } elseif ($fleetTypeCol === null && (str_contains($c, 'fleet type') || $c === 'fleet_type' || $c === 'fleet')) {
                 $fleetTypeCol = $idx;
+            } elseif ($positionCol === null && (str_contains($c, 'position') || str_contains($c, 'jabatan') || str_contains($c, 'role'))) {
+                $positionCol = $idx;
+            } elseif ($unitCol === null && (str_contains($c, 'unit') || str_contains($c, 'departemen') || str_contains($c, 'department'))) {
+                $unitCol = $idx;
             }
         }
 
@@ -234,13 +241,37 @@ class GoogleFormSyncService
             $employee = Employee::where('nik', $rawNopeg)->first();
 
             if (! $employee) {
-                // RULE: If Nopeg NOT in database -> SKIP COMPLETELY!
+                // RULE: If Nopeg NOT in database -> Add to skipped list with metadata for approval workflow
                 $skippedCount++;
-                $skippedEmployees[] = [
-                    'nik' => $rawNopeg,
-                    'name' => $rowName,
-                    'reason' => 'Nopeg tidak terdaftar di database',
-                ];
+                $rowPosition = ($positionCol !== null && isset($row[$positionCol])) ? trim($row[$positionCol]) : '';
+                $rowUnit = ($unitCol !== null && isset($row[$unitCol])) ? trim($row[$unitCol]) : '';
+                $rowFleet = ($fleetTypeCol !== null && isset($row[$fleetTypeCol])) ? trim($row[$fleetTypeCol]) : '';
+
+                // Deduplicate by NIK if employee submitted multiple rows
+                $existingSkipIdx = null;
+                foreach ($skippedEmployees as $sIdx => $se) {
+                    if ($se['nik'] === $rawNopeg) {
+                        $existingSkipIdx = $sIdx;
+                        break;
+                    }
+                }
+
+                if ($existingSkipIdx !== null) {
+                    if ($rowFleet && ! str_contains($skippedEmployees[$existingSkipIdx]['fleet_type'], $rowFleet)) {
+                        $skippedEmployees[$existingSkipIdx]['fleet_type'] .= ', '.$rowFleet;
+                    }
+                } else {
+                    $skippedEmployees[] = [
+                        'nik' => $rawNopeg,
+                        'name' => $rowName !== '-' ? $rowName : $rawNopeg,
+                        'position' => $rowPosition ?: 'AIRCRAFT CABIN ENGINEER',
+                        'unit_name' => $rowUnit ?: '-',
+                        'suggested_unit_id' => $this->suggestUnitId($rowUnit),
+                        'fleet_type' => $rowFleet ?: '-',
+                        'reason' => 'Nopeg belum terdaftar di database',
+                        'can_approve' => true,
+                    ];
+                }
 
                 continue;
             }
@@ -350,6 +381,84 @@ class GoogleFormSyncService
             'matched_employees' => $matchedEmployees,
             'skipped_employees' => $skippedEmployees,
         ];
+    }
+
+    /**
+     * Suggest an existing Unit ID based on raw string from Google Sheet.
+     */
+    public function suggestUnitId(?string $unitStr): ?int
+    {
+        if (! $unitStr) {
+            return Unit::first()?->id;
+        }
+
+        $clean = strtoupper(trim($unitStr));
+
+        // Exact code match or name match
+        $matched = Unit::where('code', $clean)->orWhere('name', 'like', "%{$clean}%")->first();
+        if ($matched) {
+            return $matched->id;
+        }
+
+        // Match by unit number (e.g., "TNL - 3" or "JKTTNL-3" => number 3)
+        if (preg_match('/(\d+)/', $clean, $m)) {
+            $num = $m[1];
+            $byNum = Unit::where('code', 'like', "%{$num}%")->first();
+            if ($byNum) {
+                return $byNum->id;
+            }
+        }
+
+        return Unit::first()?->id;
+    }
+
+    /**
+     * Approve and register new employees detected in Google Sheet, then import their competencies.
+     *
+     * @param  array<int, array{nik: string, name?: string, job_role?: string, unit_id?: int, fleet_type?: string}>  $employeesToApprove
+     * @param  int|string|null  $changedBy
+     */
+    public function approveAndSync(array $employeesToApprove, ?string $sheetUrl = null, $changedBy = null): array
+    {
+        $approvedCount = 0;
+        $defaultUnitId = Unit::first()?->id;
+
+        foreach ($employeesToApprove as $empData) {
+            $nik = trim($empData['nik'] ?? '');
+            if (! $nik) {
+                continue;
+            }
+
+            $name = trim($empData['name'] ?? $nik);
+            $jobRole = trim($empData['job_role'] ?? 'AIRCRAFT CABIN ENGINEER');
+            $unitId = isset($empData['unit_id']) && is_numeric($empData['unit_id']) ? (int) $empData['unit_id'] : $defaultUnitId;
+            $fleetType = trim($empData['fleet_type'] ?? '');
+
+            $employee = Employee::firstOrNew(['nik' => $nik]);
+            $isNew = ! $employee->exists;
+
+            $employee->name = $name ?: ($employee->name ?: $nik);
+            $employee->job_role = $jobRole ?: ($employee->job_role ?: 'AIRCRAFT CABIN ENGINEER');
+            $employee->unit_id = $unitId ?: ($employee->unit_id ?: $defaultUnitId);
+            $employee->status = 'active';
+
+            if ($fleetType && $fleetType !== '-') {
+                $employee->fleet_type = $fleetType;
+            }
+
+            $employee->save();
+
+            if ($isNew) {
+                $approvedCount++;
+            }
+        }
+
+        // Re-run sync so that now-registered employees have all their scores imported
+        $syncResult = $this->sync($sheetUrl, $changedBy);
+        $syncResult['approved_new_employees_count'] = $approvedCount;
+        $syncResult['message'] = "Berhasil menyetujui & mendaftarkan {$approvedCount} pegawai baru ke database. Nilai kompetensi berhasil disinkronkan!";
+
+        return $syncResult;
     }
 
     /**

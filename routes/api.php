@@ -56,6 +56,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
     // Google Form Sync
     Route::post('/sync/google-form', [GoogleFormSyncController::class, 'sync']);
+    Route::post('/sync/google-form/approve', [GoogleFormSyncController::class, 'approve']);
 
     // User management (admin only)
     Route::get('/users', [UserController::class, 'index']);

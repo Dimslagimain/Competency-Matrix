@@ -29,4 +29,31 @@ class GoogleFormSyncController extends Controller
 
         return response()->json($result);
     }
+
+    public function approve(Request $request, GoogleFormSyncService $service): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user->isAdmin()) {
+            return response()->json(['message' => 'Forbidden.'], 403);
+        }
+
+        $validated = $request->validate([
+            'url' => 'nullable|string|url',
+            'employees' => 'required|array|min:1',
+            'employees.*.nik' => 'required|string',
+            'employees.*.name' => 'nullable|string',
+            'employees.*.job_role' => 'nullable|string',
+            'employees.*.unit_id' => 'nullable|integer|exists:units,id',
+            'employees.*.fleet_type' => 'nullable|string',
+        ]);
+
+        $url = $validated['url'] ?? null;
+        $result = $service->approveAndSync($validated['employees'], $url, $user->id);
+
+        if (! $result['success']) {
+            return response()->json($result, 422);
+        }
+
+        return response()->json($result);
+    }
 }

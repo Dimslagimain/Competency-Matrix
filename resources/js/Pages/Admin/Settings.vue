@@ -20,6 +20,105 @@ const gformSuccessMsg = ref('')
 const gformErrorMsg = ref('')
 const gformResult = ref<any>(null)
 
+interface PendingApproval {
+  nik: string
+  name: string
+  position: string
+  unit_name: string
+  suggested_unit_id: number | null
+  fleet_type: string
+  selected_unit_id: number | null
+  job_role: string
+  selected: boolean
+  approving: boolean
+}
+
+const pendingApprovals = ref<PendingApproval[]>([])
+const bulkApproving = ref(false)
+const selectAllApprovals = ref(true)
+
+const selectedApprovalsCount = computed(() => pendingApprovals.value.filter(p => p.selected).length)
+
+function updatePendingApprovals() {
+  if (!gformResult.value?.skipped_employees) {
+    pendingApprovals.value = []
+    return
+  }
+  const fallbackUnitId = units.value[0]?.id ?? null
+  pendingApprovals.value = gformResult.value.skipped_employees
+    .filter((skip: any) => skip.can_approve !== false)
+    .map((skip: any) => ({
+      nik: skip.nik,
+      name: skip.name,
+      position: skip.position || 'AIRCRAFT CABIN ENGINEER',
+      unit_name: skip.unit_name || '-',
+      suggested_unit_id: skip.suggested_unit_id || null,
+      fleet_type: skip.fleet_type || '-',
+      selected_unit_id: skip.suggested_unit_id || fallbackUnitId,
+      job_role: skip.position || 'AIRCRAFT CABIN ENGINEER',
+      selected: true,
+      approving: false,
+    }))
+}
+
+function toggleSelectAllApprovals() {
+  selectAllApprovals.value = !selectAllApprovals.value
+  pendingApprovals.value.forEach(p => (p.selected = selectAllApprovals.value))
+}
+
+async function approveSingleEmployee(item: PendingApproval) {
+  item.approving = true
+  gformErrorMsg.value = ''
+  try {
+    const res = await axios.post('/api/sync/google-form/approve', {
+      url: gformUrl.value,
+      employees: [
+        {
+          nik: item.nik,
+          name: item.name,
+          job_role: item.job_role,
+          unit_id: item.selected_unit_id,
+          fleet_type: item.fleet_type,
+        },
+      ],
+    })
+    gformResult.value = res.data
+    gformSuccessMsg.value = res.data.message || `Pegawai ${item.name} (${item.nik}) berhasil disetujui & diimpor!`
+    updatePendingApprovals()
+  } catch (err: any) {
+    gformErrorMsg.value = err?.response?.data?.message || `Gagal menyetujui pegawai ${item.name}.`
+  } finally {
+    item.approving = false
+  }
+}
+
+async function approveSelectedEmployees() {
+  const toApprove = pendingApprovals.value.filter(p => p.selected)
+  if (toApprove.length === 0) return
+
+  bulkApproving.value = true
+  gformErrorMsg.value = ''
+  try {
+    const res = await axios.post('/api/sync/google-form/approve', {
+      url: gformUrl.value,
+      employees: toApprove.map(item => ({
+        nik: item.nik,
+        name: item.name,
+        job_role: item.job_role,
+        unit_id: item.selected_unit_id,
+        fleet_type: item.fleet_type,
+      })),
+    })
+    gformResult.value = res.data
+    gformSuccessMsg.value = res.data.message || `Berhasil menyetujui ${toApprove.length} pegawai!`
+    updatePendingApprovals()
+  } catch (err: any) {
+    gformErrorMsg.value = err?.response?.data?.message || 'Gagal menyetujui pegawai terpilih.'
+  } finally {
+    bulkApproving.value = false
+  }
+}
+
 async function syncGoogleForm() {
   if (!gformUrl.value) {
     gformErrorMsg.value = 'URL Google Sheet tidak boleh kosong.'
@@ -29,6 +128,7 @@ async function syncGoogleForm() {
   gformSuccessMsg.value = ''
   gformErrorMsg.value = ''
   gformResult.value = null
+  pendingApprovals.value = []
 
   try {
     const res = await axios.post('/api/sync/google-form', {
@@ -36,10 +136,12 @@ async function syncGoogleForm() {
     })
     gformResult.value = res.data
     gformSuccessMsg.value = res.data.message || 'Sinkronisasi Google Form berhasil!'
+    updatePendingApprovals()
   } catch (err: any) {
     gformErrorMsg.value = err?.response?.data?.message || 'Gagal melakukan sinkronisasi dengan Google Sheet.'
     if (err?.response?.data) {
       gformResult.value = err.response.data
+      updatePendingApprovals()
     }
   } finally {
     gformSyncing.value = false
@@ -264,7 +366,7 @@ onMounted(fetchUsers)
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
           <div>
-            <span class="font-bold">Aturan Validasi Ketat:</span> Hanya pegawai dengan <strong>Nopeg (NIK)</strong> yang sudah terdaftar di database yang akan diperbarui nilainya. Data baris dengan Nopeg yang belum ada di database akan <strong>otomatis dilewati</strong> (tidak akan membuat pegawai baru).
+            <span class="font-bold">Alur Validasi & Persetujuan:</span> Pegawai dengan <strong>Nopeg (NIK)</strong> yang sudah terdaftar akan langsung diperbarui nilai kompetensinya. Untuk Nopeg yang <strong>belum terdaftar</strong>, sistem akan menampilkan antrean persetujuan di bawah sehingga Admin dapat meninjau unit kerja dan menyetujui pendaftaran pegawai baru beserta seluruh nilai kompetensinya.
           </div>
         </div>
 
@@ -329,20 +431,124 @@ onMounted(fetchUsers)
               </div>
             </div>
 
-            <!-- Skipped Employees List -->
-            <div v-if="gformResult.skipped_employees && gformResult.skipped_employees.length > 0" class="border border-amber-200 rounded-lg bg-amber-50/30 overflow-hidden">
-              <div class="px-4 py-2 bg-amber-100/60 text-amber-800 text-xs font-semibold flex items-center justify-between">
-                <span>Daftar Pegawai yang Dilewati (Nopeg Tidak Terdaftar di Database):</span>
-                <span class="text-[11px] font-normal text-amber-700">{{ gformResult.skipped_employees.length }} orang</span>
-              </div>
-              <div class="max-h-40 overflow-y-auto divide-y divide-amber-100 text-xs">
-                <div v-for="(skip, sIdx) in gformResult.skipped_employees" :key="sIdx" class="px-4 py-2 flex items-center justify-between text-gray-700">
-                  <div class="flex items-center gap-2">
-                    <span class="font-mono font-bold text-amber-900 bg-amber-100/80 px-1.5 py-0.5 rounded text-[11px]">{{ skip.nik }}</span>
-                    <span>{{ skip.name }}</span>
+            <!-- Pending Approvals for Unregistered Employees -->
+            <div v-if="pendingApprovals.length > 0" class="border border-amber-300 rounded-xl bg-amber-50/40 overflow-hidden shadow-xs">
+              <div class="px-5 py-3 bg-amber-100/80 text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-amber-200">
+                <div class="flex items-center gap-2">
+                  <span class="p-1.5 rounded-lg bg-amber-200 text-amber-800">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                  </span>
+                  <div>
+                    <h3 class="text-xs font-bold text-amber-950">Persetujuan Pegawai Baru (Terdeteksi di Google Sheet)</h3>
+                    <p class="text-[11px] text-amber-800">Terdapat <strong>{{ pendingApprovals.length }} pegawai</strong> di formulir yang belum terdaftar di database. Anda dapat memilih unit kerja lalu menyetujui pegawai untuk didaftarkan dan diimpor seluruh nilai kompetensinya.</p>
                   </div>
-                  <span class="text-amber-700 italic text-[11px]">{{ skip.reason }}</span>
                 </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    :disabled="bulkApproving || selectedApprovalsCount === 0"
+                    @click="approveSelectedEmployees"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition disabled:opacity-50 cursor-pointer"
+                  >
+                    <svg v-if="bulkApproving" class="animate-spin h-3.5 w-3.5 text-white" fill="none" viewBox="0 0 24 24">
+                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <svg v-else class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                    </svg>
+                    <span>{{ bulkApproving ? 'Menyetujui...' : `Setujui Terpilih (${selectedApprovalsCount})` }}</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Approvals Table -->
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left">
+                  <thead class="bg-amber-100/50 text-amber-900/80 font-semibold uppercase text-[10px] tracking-wider border-b border-amber-200">
+                    <tr>
+                      <th class="px-4 py-2.5 w-10 text-center">
+                        <input
+                          type="checkbox"
+                          :checked="selectAllApprovals"
+                          @change="toggleSelectAllApprovals"
+                          class="rounded border-amber-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                          title="Pilih Semua"
+                        />
+                      </th>
+                      <th class="px-3 py-2.5">Nopeg / NIK</th>
+                      <th class="px-3 py-2.5">Nama Pegawai</th>
+                      <th class="px-3 py-2.5">Jabatan / Role</th>
+                      <th class="px-3 py-2.5">Unit Kerja Target</th>
+                      <th class="px-3 py-2.5">Fleet Type</th>
+                      <th class="px-3 py-2.5 text-center">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-amber-200/60 bg-white">
+                    <tr v-for="(item, idx) in pendingApprovals" :key="item.nik" class="hover:bg-amber-50/50 transition">
+                      <td class="px-4 py-2.5 text-center">
+                        <input
+                          type="checkbox"
+                          v-model="item.selected"
+                          class="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                        />
+                      </td>
+                      <td class="px-3 py-2.5 font-mono font-bold text-amber-900">
+                        {{ item.nik }}
+                      </td>
+                      <td class="px-3 py-2.5 font-semibold text-gray-900">
+                        {{ item.name }}
+                      </td>
+                      <td class="px-3 py-2.5">
+                        <input
+                          v-model="item.job_role"
+                          type="text"
+                          class="w-full min-w-[140px] px-2 py-1 text-xs border border-gray-300 rounded bg-white text-gray-800 focus:outline-none focus:ring-1 focus:ring-[#1E3A5F]"
+                        />
+                      </td>
+                      <td class="px-3 py-2.5">
+                        <div class="flex items-center gap-1.5">
+                          <select
+                            v-model="item.selected_unit_id"
+                            class="w-full min-w-[160px] px-2 py-1 text-xs border border-gray-300 rounded bg-white text-gray-800 focus:outline-none focus:ring-1 focus:ring-[#1E3A5F]"
+                          >
+                            <option :value="null" disabled>Pilih Unit Kerja...</option>
+                            <option v-for="u in units" :key="u.id" :value="u.id">
+                              {{ u.code }} - {{ u.name }}
+                            </option>
+                          </select>
+                          <span v-if="item.unit_name && item.unit_name !== '-'" class="text-[10px] text-gray-400 whitespace-nowrap" :title="'Unit di Form: ' + item.unit_name">
+                            ({{ item.unit_name }})
+                          </span>
+                        </div>
+                      </td>
+                      <td class="px-3 py-2.5">
+                        <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                          {{ item.fleet_type }}
+                        </span>
+                      </td>
+                      <td class="px-3 py-2.5 text-center">
+                        <button
+                          type="button"
+                          :disabled="item.approving || bulkApproving"
+                          @click="approveSingleEmployee(item)"
+                          class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs transition disabled:opacity-50 cursor-pointer"
+                        >
+                          <svg v-if="item.approving" class="animate-spin h-3 w-3 text-white" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                          </svg>
+                          <svg v-else class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                          </svg>
+                          <span>{{ item.approving ? 'Memproses...' : 'Setujui & Impor' }}</span>
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             </div>
 
