@@ -367,4 +367,70 @@ class GoogleFormSyncTest extends TestCase
         $this->assertNotNull($assessment);
         $this->assertEquals(3, $assessment->current_level);
     }
+
+    public function test_sync_maps_perform_dimension_and_handles_restricted_subtasks(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $unit = Unit::create(['code' => 'TNL-1', 'name' => 'Line Maintenance TNL-1']);
+
+        $emp = Employee::create([
+            'nik' => '533457',
+            'name' => 'Aditia Kusuma Wibawa',
+            'unit_id' => $unit->id,
+            'job_role' => 'Technician',
+        ]);
+
+        $skillInsp = Skill::create([
+            'code' => 'CP-INTE-01-INS',
+            'name' => 'Basic Interior Cleaning (Inspection)',
+            'section' => 'Interior Cleaning',
+            'task_dimension' => 'Inspection',
+            'is_active' => true,
+        ]);
+
+        $skillPerf = Skill::create([
+            'code' => 'CP-INTE-01-PRF',
+            'name' => 'Basic Interior Cleaning (Perform)',
+            'section' => 'Interior Cleaning',
+            'task_dimension' => 'Perform',
+            'is_active' => true,
+        ]);
+
+        // Emergency Equipment - only inspection & replacement exist in DB
+        $skillEmerInsp = Skill::create([
+            'code' => 'CP-EMER-01-INS',
+            'name' => 'First Aid Kit (Inspection)',
+            'section' => 'Emergency Equipment',
+            'task_dimension' => 'Inspection',
+            'is_active' => true,
+        ]);
+
+        $csvContent = implode("\n", [
+            'Timestamp,Employee ID,Employee Name,Position,Unit,Manager,Date,Fleet Type,Interior Cleaning - Inspection [Basic Interior Cleaning],Interior Cleaning - Perform [Basic Interior Cleaning],Emergency Equipment - Inspection [First Aid Kit],Emergency Equipment - Repair [First Aid Kit]',
+            '26/11/2026 13:00:00,533457,Aditia Kusuma Wibawa,Technician,TNL-1,Novita,26/11/2026,A330,3 - Advanced,4 - Expert,2 - Independent,3 - Advanced',
+        ]);
+
+        Http::fake([
+            'docs.google.com/*' => Http::response($csvContent, 200),
+        ]);
+
+        $res = $this->actingAs($admin)->postJson('/api/sync/google-form', [
+            'url' => 'https://docs.google.com/spreadsheets/d/test-sheet/edit',
+        ]);
+
+        $res->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('matched_count', 1)
+            ->assertJsonPath('updated_assessments_count', 3) // 3 valid skills mapped
+            ->assertJsonPath('unmapped_skills_count', 1); // Emergency Equipment Repair unmapped
+
+        $aInsp = Assessment::where('employee_id', $emp->id)->where('skill_id', $skillInsp->id)->first();
+        $this->assertEquals(3, $aInsp->current_level);
+
+        $aPerf = Assessment::where('employee_id', $emp->id)->where('skill_id', $skillPerf->id)->first();
+        $this->assertEquals(4, $aPerf->current_level);
+
+        $aEmerInsp = Assessment::where('employee_id', $emp->id)->where('skill_id', $skillEmerInsp->id)->first();
+        $this->assertEquals(2, $aEmerInsp->current_level);
+    }
 }

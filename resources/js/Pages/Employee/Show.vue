@@ -182,7 +182,7 @@ const cabinMatrixRows = computed(() => {
   competencies.value.forEach((c) => {
     if (c.section === 'Knowledge' || c.category === 'Knowledge') return
 
-    const compName = c.skill_name.replace(/\s*\((Inspection|Replacement|Repair|Troubleshooting)\)\s*$/i, '').trim()
+    const compName = c.skill_name.replace(/\s*\((Inspection|Replacement|Repair|Troubleshooting|Perform)\)\s*$/i, '').trim()
     const sec = c.section || c.category || 'General'
 
     if (selectedMatrixSection.value && sec !== selectedMatrixSection.value) return
@@ -204,6 +204,26 @@ const cabinMatrixRows = computed(() => {
     map.get(key)!.tasks[dim] = c
   })
   return Array.from(map.values())
+})
+
+const dimensionLabels: Record<string, string> = {
+  Inspection: 'INSP',
+  Perform: 'PERF',
+  Replacement: 'REPL',
+  Repair: 'REPR',
+  Troubleshooting: 'TRBL',
+}
+
+const activeTableDimensions = computed(() => {
+  const allOrder = ['Inspection', 'Perform', 'Replacement', 'Repair', 'Troubleshooting']
+  const presentDims = new Set<string>()
+
+  cabinMatrixRows.value.forEach((row) => {
+    Object.keys(row.tasks).forEach((dim) => presentDims.add(dim))
+  })
+
+  const filtered = allOrder.filter((d) => presentDims.has(d))
+  return filtered.length > 0 ? filtered : allOrder
 })
 
 // General rows for non-cabin unit
@@ -730,15 +750,19 @@ watch(selectedFleetType, () => {
 
           <!-- Matriks Grid Table -->
           <div class="flex-1 overflow-y-auto rounded-lg border border-gray-200 mt-3">
-            <!-- Mode Cabin Production: Seksi x 4 Sub-task (INSP, REPL, REPR, TRBL) -->
+            <!-- Mode Cabin Production: Seksi x Sub-task (INSP, PERF, REPL, REPR, TRBL) -->
             <table v-if="isCabinUnit" class="w-full text-left text-xs border-collapse">
               <thead class="bg-gray-100 text-gray-700 font-bold uppercase text-[10px] tracking-wider sticky top-0 z-10 border-b border-gray-200 shadow-xs">
                 <tr>
                   <th class="px-3 py-2 bg-gray-100 sticky left-0 z-20">KOMPONEN</th>
-                  <th class="px-2 py-2 text-center min-w-[50px]">INSP</th>
-                  <th class="px-2 py-2 text-center min-w-[50px]">REPL</th>
-                  <th class="px-2 py-2 text-center min-w-[50px]">REPR</th>
-                  <th class="px-2 py-2 text-center min-w-[50px]">TRBL</th>
+                  <th
+                    v-for="dim in activeTableDimensions"
+                    :key="dim"
+                    class="px-2 py-2 text-center min-w-[50px]"
+                    :title="dim"
+                  >
+                    {{ dimensionLabels[dim] || dim }}
+                  </th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-gray-100 font-sans">
@@ -747,9 +771,9 @@ watch(selectedFleetType, () => {
                     <span class="text-[9px] block text-gray-400 uppercase font-semibold leading-none">{{ row.section }}</span>
                     <span>{{ row.component }}</span>
                   </td>
-                  <!-- 4 Sub-task Dimensions with colored cell badge (INSP, REPL, REPR, TRBL) -->
+                  <!-- Sub-task Dimensions with colored cell badge -->
                   <td
-                    v-for="dim in ['Inspection', 'Replacement', 'Repair', 'Troubleshooting']"
+                    v-for="dim in activeTableDimensions"
                     :key="dim"
                     class="p-1.5 text-center"
                   >
@@ -765,7 +789,7 @@ watch(selectedFleetType, () => {
                   </td>
                 </tr>
                 <tr v-if="cabinMatrixRows.length === 0">
-                  <td colspan="5" class="p-8 text-center text-gray-400 text-xs">
+                  <td :colspan="1 + activeTableDimensions.length" class="p-8 text-center text-gray-400 text-xs">
                     Tidak ada komponen yang cocok dengan pencarian.
                   </td>
                 </tr>

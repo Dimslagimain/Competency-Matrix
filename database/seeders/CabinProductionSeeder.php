@@ -62,11 +62,36 @@ class CabinProductionSeeder extends Seeder
             $knowledgeAreas = ['AMM', 'CMM', 'IPC', 'Tool Control', 'AD / SB', 'EO / EI'];
         }
 
-        $dimensions = [
+        $defaultDimensions = [
             'INS' => 'Inspection',
             'REP' => 'Replacement',
             'RPR' => 'Repair',
             'TSH' => 'Troubleshooting',
+        ];
+
+        // Custom task dimensions per section according to business specifications:
+        // - Interior Cleaning: Inspection, Perform
+        // - Exterior Cleaning: Inspection, Perform
+        // - Emergency Equipment: Inspection, Replacement
+        // - Cabin Interior: Inspection, Replacement, Repair (no Troubleshooting)
+        $sectionDimensions = [
+            'Interior Cleaning' => [
+                'INS' => 'Inspection',
+                'PRF' => 'Perform',
+            ],
+            'Exterior Cleaning' => [
+                'INS' => 'Inspection',
+                'PRF' => 'Perform',
+            ],
+            'Emergency Equipment' => [
+                'INS' => 'Inspection',
+                'REP' => 'Replacement',
+            ],
+            'Cabin Interior' => [
+                'INS' => 'Inspection',
+                'REP' => 'Replacement',
+                'RPR' => 'Repair',
+            ],
         ];
 
         // 3. Insert Skills
@@ -75,6 +100,7 @@ class CabinProductionSeeder extends Seeder
 
         foreach ($sections as $sectionName => $components) {
             $secPrefix = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $sectionName), 0, 4));
+            $dimensions = $sectionDimensions[$sectionName] ?? $defaultDimensions;
 
             foreach ($components as $idx => $compName) {
                 $compNum = str_pad((string) ($idx + 1), 2, '0', STR_PAD_LEFT);

@@ -414,6 +414,7 @@ async function deleteSkill(skill: SkillItem) {
                 >
                   <option value="">— Tidak Ada —</option>
                   <option value="Inspection">Inspection</option>
+                  <option value="Perform">Perform</option>
                   <option value="Replacement">Replacement</option>
                   <option value="Repair">Repair</option>
                   <option value="Troubleshooting">Troubleshooting</option>

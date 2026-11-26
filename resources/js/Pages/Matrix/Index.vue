@@ -54,6 +54,14 @@ const cabinSheetData = ref<{
 } | null>(null)
 const loadingSheet = ref(false)
 
+const dimHeaderClasses: Record<string, string> = {
+  Inspection: 'text-blue-900 bg-blue-50',
+  Perform: 'text-teal-900 bg-teal-50',
+  Replacement: 'text-indigo-900 bg-indigo-50',
+  Repair: 'text-emerald-900 bg-emerald-50',
+  Troubleshooting: 'text-amber-900 bg-amber-50',
+}
+
 // Active cell for edit popover
 const activeCell = ref<{
   employeeId: number
@@ -704,29 +712,22 @@ function onSearchInput() {
                   <th rowspan="2" class="px-4 py-2.5 font-bold text-gray-700 border border-gray-300 bg-gray-100 min-w-[200px]">
                     Component
                   </th>
-                  <!-- 4 Sub-tasks with 2 columns each (Self Assessment & Manager Verified) -->
-                  <th colspan="2" class="px-2 py-1.5 text-center font-bold text-blue-900 border border-gray-300 bg-blue-50">
-                    Inspection
-                  </th>
-                  <th colspan="2" class="px-2 py-1.5 text-center font-bold text-indigo-900 border border-gray-300 bg-indigo-50">
-                    Replacement
-                  </th>
-                  <th colspan="2" class="px-2 py-1.5 text-center font-bold text-emerald-900 border border-gray-300 bg-emerald-50">
-                    Repair
-                  </th>
-                  <th colspan="2" class="px-2 py-1.5 text-center font-bold text-amber-900 border border-gray-300 bg-amber-50">
-                    Troubleshooting
+                  <!-- Sub-tasks with 2 columns each (Self Assessment & Manager Verified) -->
+                  <th
+                    v-for="dim in (cabinSheetData.dimensions || ['Inspection', 'Perform', 'Replacement', 'Repair', 'Troubleshooting'])"
+                    :key="dim"
+                    colspan="2"
+                    class="px-2 py-1.5 text-center font-bold border border-gray-300"
+                    :class="dimHeaderClasses[dim] || 'text-gray-900 bg-gray-50'"
+                  >
+                    {{ dim }}
                   </th>
                 </tr>
                 <tr class="bg-gray-50 text-[10px] uppercase font-semibold text-gray-600">
-                  <th class="px-2 py-1 text-center border border-gray-300 min-w-[55px]">Self</th>
-                  <th class="px-2 py-1 text-center border border-gray-300 min-w-[45px]">Mgr</th>
-                  <th class="px-2 py-1 text-center border border-gray-300 min-w-[55px]">Self</th>
-                  <th class="px-2 py-1 text-center border border-gray-300 min-w-[45px]">Mgr</th>
-                  <th class="px-2 py-1 text-center border border-gray-300 min-w-[55px]">Self</th>
-                  <th class="px-2 py-1 text-center border border-gray-300 min-w-[45px]">Mgr</th>
-                  <th class="px-2 py-1 text-center border border-gray-300 min-w-[55px]">Self</th>
-                  <th class="px-2 py-1 text-center border border-gray-300 min-w-[45px]">Mgr</th>
+                  <template v-for="dim in (cabinSheetData.dimensions || ['Inspection', 'Perform', 'Replacement', 'Repair', 'Troubleshooting'])" :key="dim">
+                    <th class="px-2 py-1 text-center border border-gray-300 min-w-[55px]">Self</th>
+                    <th class="px-2 py-1 text-center border border-gray-300 min-w-[45px]">Mgr</th>
+                  </template>
                 </tr>
               </thead>
 
@@ -734,7 +735,7 @@ function onSearchInput() {
                 <template v-for="sec in cabinSheetData.sections" :key="sec.name">
                   <!-- Section Group Header Row -->
                   <tr class="bg-gray-100/80 font-bold text-[#1E3A5F]">
-                    <td colspan="10" class="px-4 py-1.5 border border-gray-300 uppercase tracking-wider text-[11px] bg-gray-200/60">
+                    <td :colspan="2 + (cabinSheetData.dimensions ? cabinSheetData.dimensions.length : 5) * 2" class="px-4 py-1.5 border border-gray-300 uppercase tracking-wider text-[11px] bg-gray-200/60">
                       {{ sec.name }} ({{ sec.components.length }} komponen)
                     </td>
                   </tr>
@@ -744,10 +745,11 @@ function onSearchInput() {
                     <td class="px-4 py-2 text-gray-500 font-medium border border-gray-200">{{ sec.name }}</td>
                     <td class="px-4 py-2 font-semibold text-gray-900 border border-gray-200">{{ comp.component }}</td>
 
-                    <!-- 4 Sub-tasks: Inspection, Replacement, Repair, Troubleshooting -->
-                    <template v-for="dim in ['Inspection', 'Replacement', 'Repair', 'Troubleshooting']" :key="dim">
+                    <!-- Sub-tasks -->
+                    <template v-for="dim in (cabinSheetData.dimensions || ['Inspection', 'Perform', 'Replacement', 'Repair', 'Troubleshooting'])" :key="dim">
                       <!-- Self Assessment Score -->
                       <td
+                        v-if="comp.tasks[dim]"
                         @click="openEditCabinTask(cabinSheetData.employee, comp.tasks[dim] || {}, comp.component, dim)"
                         :style="cellStyle(comp.tasks[dim]?.current_level, comp.tasks[dim]?.is_exempt)"
                         class="px-2 py-1.5 text-center font-bold border border-gray-200 cursor-pointer select-none hover:opacity-80"
@@ -755,8 +757,11 @@ function onSearchInput() {
                       >
                         {{ formatCell(comp.tasks[dim]?.current_level, null, comp.tasks[dim]?.is_exempt) }}
                       </td>
+                      <td v-else class="px-2 py-1.5 text-center text-gray-300 font-mono text-[10px] border border-gray-200 bg-gray-50/20">—</td>
+
                       <!-- Manager Rating / Verified Check -->
                       <td
+                        v-if="comp.tasks[dim]"
                         class="px-2 py-1.5 text-center font-bold text-gray-700 border border-gray-200 bg-gray-50/50"
                         :title="comp.tasks[dim]?.note || 'Verified by Manager'"
                       >
@@ -764,6 +769,7 @@ function onSearchInput() {
                         <span v-else-if="comp.tasks[dim]?.target_level" class="text-gray-400 text-[10px]">L{{ comp.tasks[dim]?.target_level }}</span>
                         <span v-else class="text-gray-300">-</span>
                       </td>
+                      <td v-else class="px-2 py-1.5 text-center text-gray-300 font-mono text-[10px] border border-gray-200 bg-gray-50/20">—</td>
                     </template>
                   </tr>
                 </template>

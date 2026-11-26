@@ -271,7 +271,7 @@ class MatrixController extends Controller
             'employee' => $employee,
             'sections' => $formattedSections,
             'knowledge' => $knowledge,
-            'dimensions' => ['Inspection', 'Replacement', 'Repair', 'Troubleshooting'],
+            'dimensions' => ['Inspection', 'Perform', 'Replacement', 'Repair', 'Troubleshooting'],
         ]);
     }
 

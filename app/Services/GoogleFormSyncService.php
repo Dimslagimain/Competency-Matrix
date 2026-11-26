@@ -187,7 +187,7 @@ class GoogleFormSyncService
                 }
 
                 if (! $skill) {
-                    $normDim = $dim === 'perform' ? 'inspection' : $dim;
+                    $normDim = $dim;
                     $compositeKey = "{$sec}|||{$normDim}|||{$comp}";
                     $candName = strtolower("{$comp} ({$normDim})");
 
