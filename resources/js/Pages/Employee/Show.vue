@@ -159,9 +159,18 @@ const sectionSummaryList = computed(() => {
     }
     const entry = map.get(sec)!
     if (!c.is_exempt) {
-      entry.total++
-      if (c.current_level !== null && c.current_level >= 3) entry.capable++
-      if (c.target_level !== null && (c.current_level === null || c.current_level < c.target_level)) entry.gap++
+      // If a specific fleet is selected, only count assessed skills towards total
+      if (selectedFleetType.value) {
+        if (c.current_level !== null && c.current_level !== undefined) {
+          entry.total++
+          if (c.current_level >= 3) entry.capable++
+          if (c.target_level !== null && c.current_level < c.target_level) entry.gap++
+        }
+      } else {
+        entry.total++
+        if (c.current_level !== null && c.current_level >= 3) entry.capable++
+        if (c.target_level !== null && (c.current_level === null || c.current_level < c.target_level)) entry.gap++
+      }
     }
   })
   return Array.from(map.values())
@@ -234,9 +243,10 @@ const radarCurrents = computed(() => {
       const skills = competencies.value.filter(
         (c) => (c.section || c.category || 'General') === s.name && !c.is_exempt
       )
-      if (skills.length === 0) return 0
-      const sum = skills.reduce((acc, c) => acc + (c.current_level ?? 0), 0)
-      return Number((sum / skills.length).toFixed(1))
+      const assessed = skills.filter((c) => c.current_level !== null && c.current_level !== undefined)
+      if (assessed.length === 0) return 0
+      const sum = assessed.reduce((acc, c) => acc + (c.current_level ?? 0), 0)
+      return Number((sum / assessed.length).toFixed(1))
     })
   }
   return rawRadarData.value.slice(0, 15).map((d) => d.current_level ?? 0)

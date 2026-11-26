@@ -180,13 +180,16 @@ class GoogleFormSyncService
                 }
 
                 if (! $skill) {
-                    $candName = strtolower("{$comp} ({$dim})");
-                    $compositeKey = "{$sec}|||{$dim}|||{$comp}";
+                    $normDim = $dim === 'perform' ? 'inspection' : $dim;
+                    $compositeKey = "{$sec}|||{$normDim}|||{$comp}";
+                    $candName = strtolower("{$comp} ({$normDim})");
 
-                    if (isset($skillsByName[$candName])) {
-                        $skill = $skillsByName[$candName];
-                    } elseif (isset($skillsBySecDimComp[$compositeKey])) {
+                    // Priority 1: Exact match by Section + Dimension + Component
+                    // Prevents cross-section collisions (e.g. Lighting vs Lavatory sharing Ceiling Light)
+                    if (isset($skillsBySecDimComp[$compositeKey])) {
                         $skill = $skillsBySecDimComp[$compositeKey];
+                    } elseif (isset($skillsByName[$candName])) {
+                        $skill = $skillsByName[$candName];
                     }
                 }
 
