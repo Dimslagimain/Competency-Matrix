@@ -446,10 +446,21 @@ onMounted(() => {
               </tr>
               <tr>
                 <td class="w-36 sm:w-44 py-2 px-4 font-semibold text-gray-700 bg-gray-50/70 border-r border-gray-200">
-                  Date
+                  Fleet Type
                 </td>
                 <td class="py-2 px-4 font-medium text-gray-800">
-                  {{ assessmentDate || new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) }}
+                  <template v-if="employee.fleet_type">
+                    <div class="flex flex-wrap gap-1.5">
+                      <span
+                        v-for="ft in String(employee.fleet_type).split(',').map((s: string) => s.trim()).filter(Boolean)"
+                        :key="ft"
+                        class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-blue-50 text-[#1E3A5F] border border-blue-200"
+                      >
+                        {{ ft }}
+                      </span>
+                    </div>
+                  </template>
+                  <span v-else class="text-gray-400 italic">Belum diatur</span>
                 </td>
               </tr>
             </tbody>

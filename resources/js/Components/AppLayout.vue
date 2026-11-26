@@ -117,7 +117,7 @@ function isActive(href: string): boolean {
             <img src="/images/gmf-logo.png" alt="GMF AeroAsia" class="w-full h-full object-contain" />
           </div>
           <div class="whitespace-nowrap">
-            <div class="text-white font-bold text-sm leading-tight">GMF AeroAsia</div>
+            <div class="text-white font-bold text-sm leading-tight">Cabin Line Services</div>
             <div class="text-blue-300 text-xs">Competency Matrix</div>
           </div>
         </div>

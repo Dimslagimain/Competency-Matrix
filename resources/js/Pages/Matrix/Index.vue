@@ -26,6 +26,8 @@ const selectedRole = ref<string>('')
 const selectedCategory = ref<string>('')
 const selectedSection = ref<string>('')
 const selectedDimension = ref<string>('')
+const selectedFleetType = ref<string>('')
+const FLEET_TYPE_OPTIONS = ['A330', 'A330 NEO', '737', '737 MAX', '777']
 const onlyHasGap = ref<boolean>(false)
 const searchQuery = ref<string>('')
 
@@ -143,6 +145,7 @@ async function fetchMatrixData() {
         skill_category: selectedCategory.value || undefined,
         section: selectedSection.value || undefined,
         task_dimension: selectedDimension.value || undefined,
+        fleet_type: selectedFleetType.value || undefined,
         has_gap: onlyHasGap.value ? 1 : undefined,
         search: searchQuery.value || undefined,
       },
@@ -354,7 +357,7 @@ onMounted(() => {
   fetchMatrixData()
 })
 
-watch([selectedUnitId, selectedRole, selectedCategory, selectedSection, selectedDimension, onlyHasGap], () => {
+watch([selectedUnitId, selectedRole, selectedCategory, selectedSection, selectedDimension, selectedFleetType, onlyHasGap], () => {
   fetchMatrixData()
 })
 
@@ -460,6 +463,20 @@ function onSearchInput() {
                 <option value="">Semua Section ({{ availableSections.length }})</option>
                 <option v-for="sec in availableSections" :key="sec" :value="sec">
                   {{ sec }}
+                </option>
+              </select>
+            </div>
+
+            <!-- Fleet Type filter -->
+            <div>
+              <label class="block text-[10px] uppercase font-bold text-gray-500 mb-0.5">Fleet Type:</label>
+              <select
+                v-model="selectedFleetType"
+                class="px-3 py-1.5 bg-gray-50 border border-gray-300 rounded-lg text-xs font-semibold text-gray-800 focus:ring-2 focus:ring-[#1E3A5F] outline-none"
+              >
+                <option value="">Semua Fleet Type</option>
+                <option v-for="ft in FLEET_TYPE_OPTIONS" :key="ft" :value="ft">
+                  {{ ft }}
                 </option>
               </select>
             </div>

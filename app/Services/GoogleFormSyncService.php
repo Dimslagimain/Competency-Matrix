@@ -88,6 +88,7 @@ class GoogleFormSyncService
         $empIdCol = null;
         $empNameCol = null;
         $timestampCol = null;
+        $fleetTypeCol = null;
 
         foreach ($headerRow as $idx => $colName) {
             $c = strtolower(trim($colName));
@@ -97,6 +98,8 @@ class GoogleFormSyncService
                 $empNameCol = $idx;
             } elseif ($timestampCol === null && str_contains($c, 'timestamp')) {
                 $timestampCol = $idx;
+            } elseif ($fleetTypeCol === null && (str_contains($c, 'fleet type') || $c === 'fleet_type' || $c === 'fleet')) {
+                $fleetTypeCol = $idx;
             }
         }
 
@@ -228,6 +231,30 @@ class GoogleFormSyncService
             // Employee found!
             $matchedCount++;
             $empUpdatedSkills = 0;
+
+            // Update fleet_type if provided in Google Sheet
+            if ($fleetTypeCol !== null && isset($row[$fleetTypeCol])) {
+                $rawFleetType = trim($row[$fleetTypeCol]);
+                if ($rawFleetType !== '' && $rawFleetType !== '-') {
+                    $incomingFleets = array_values(array_filter(array_map('trim', preg_split('/[,;\/]+/', $rawFleetType))));
+                    $existingFleets = array_values(array_filter(array_map('trim', preg_split('/[,;\/]+/', (string) ($employee->fleet_type ?? '')))));
+                    $existingLower = array_map('strtolower', $existingFleets);
+
+                    $changedFleet = false;
+                    foreach ($incomingFleets as $ft) {
+                        if (! in_array(strtolower($ft), $existingLower, true)) {
+                            $existingFleets[] = $ft;
+                            $existingLower[] = strtolower($ft);
+                            $changedFleet = true;
+                        }
+                    }
+
+                    if ($changedFleet) {
+                        $employee->fleet_type = implode(', ', $existingFleets);
+                        $employee->save();
+                    }
+                }
+            }
 
             foreach ($colToSkillMap as $colIdx => $skillId) {
                 if (! isset($row[$colIdx])) {

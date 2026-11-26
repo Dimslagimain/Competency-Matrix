@@ -46,6 +46,11 @@ class MatrixController extends Controller
 
         $employees = $empQuery->with('assessments')->get();
 
+        if ($request->filled('fleet_type')) {
+            $fleetTypeFilter = $request->string('fleet_type')->toString();
+            $employees = $employees->filter(fn ($e) => $this->matchesFleetType($e->fleet_type, $fleetTypeFilter))->values();
+        }
+
         $skillQuery = Skill::where(fn ($q) => $q->where('unit_id', $unitId)->orWhereNull('unit_id'))
             ->active()
             ->orderBy('sort_order');
@@ -123,6 +128,7 @@ class MatrixController extends Controller
             'nik' => $e->nik,
             'name' => $e->name,
             'job_role' => $e->job_role,
+            'fleet_type' => $e->fleet_type,
             'summary' => $empSummaries[$e->id] ?? ['count_capable' => 0, 'required_capable' => 0, 'gap' => 0, 'current_pct' => 0, 'target_pct' => 0],
         ])->values();
 
@@ -333,5 +339,41 @@ class MatrixController extends Controller
         });
 
         return response()->json(['message' => 'Bulk update complete.'], 200);
+    }
+
+    private function matchesFleetType(?string $employeeFleetType, string $filterFleetType): bool
+    {
+        if (! $employeeFleetType) {
+            return false;
+        }
+
+        $normFilter = $this->normalizeFleetToken($filterFleetType);
+        $tokens = array_filter(array_map('trim', preg_split('/[,;\/]+/', $employeeFleetType)));
+
+        foreach ($tokens as $token) {
+            $normToken = $this->normalizeFleetToken($token);
+            if ($normToken === $normFilter) {
+                return true;
+            }
+
+            if ($normFilter === '737' && str_starts_with($normToken, '737') && ! str_contains($normToken, 'MAX')) {
+                return true;
+            }
+            if ($normFilter === 'A330' && str_starts_with($normToken, 'A330') && ! str_contains($normToken, 'NEO')) {
+                return true;
+            }
+            if ($normFilter === '777' && str_starts_with($normToken, '777')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function normalizeFleetToken(string $token): string
+    {
+        $t = strtoupper(trim($token));
+
+        return (string) preg_replace('/^B(?=\d)/', '', $t);
     }
 }

@@ -77,7 +77,10 @@ class GoogleFormSyncTest extends TestCase
             ->assertJsonPath('skipped_count', 1)
             ->assertJsonPath('updated_assessments_count', 2);
 
-        // Assert registered employee's assessments were saved
+        // Assert registered employee's assessments and fleet_type were saved
+        $emp->refresh();
+        $this->assertEquals('B737', $emp->fleet_type);
+
         $a1 = Assessment::where('employee_id', $emp->id)->where('skill_id', $skill1->id)->first();
         $this->assertNotNull($a1);
         $this->assertEquals(3, $a1->current_level);
@@ -85,6 +88,13 @@ class GoogleFormSyncTest extends TestCase
         $a2 = Assessment::where('employee_id', $emp->id)->where('skill_id', $skill2->id)->first();
         $this->assertNotNull($a2);
         $this->assertEquals(4, $a2->current_level);
+
+        // Assert Matrix Fleet Type filter works accurately
+        $matrix737 = $this->actingAs($admin)->getJson("/api/matrix?unit_id={$unit->id}&fleet_type=737");
+        $matrix737->assertStatus(200)->assertJsonCount(1, 'employees');
+
+        $matrix737Max = $this->actingAs($admin)->getJson("/api/matrix?unit_id={$unit->id}&fleet_type=737+MAX");
+        $matrix737Max->assertStatus(200)->assertJsonCount(0, 'employees');
 
         // Assert unregistered employee was NOT created in DB
         $this->assertDatabaseMissing('employees', [
