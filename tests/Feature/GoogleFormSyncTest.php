@@ -82,11 +82,18 @@ class GoogleFormSyncTest extends TestCase
         $emp->refresh();
         $this->assertEquals('B737', $emp->fleet_type);
 
-        $a1 = Assessment::where('employee_id', $emp->id)->where('skill_id', $skill1->id)->first();
+        // Assessments should be stored with fleet_type = '737' (normalized)
+        $a1 = Assessment::where('employee_id', $emp->id)
+            ->where('skill_id', $skill1->id)
+            ->where('fleet_type', '737')
+            ->first();
         $this->assertNotNull($a1);
         $this->assertEquals(3, $a1->current_level);
 
-        $a2 = Assessment::where('employee_id', $emp->id)->where('skill_id', $skill2->id)->first();
+        $a2 = Assessment::where('employee_id', $emp->id)
+            ->where('skill_id', $skill2->id)
+            ->where('fleet_type', '737')
+            ->first();
         $this->assertNotNull($a2);
         $this->assertEquals(4, $a2->current_level);
 
@@ -104,6 +111,109 @@ class GoogleFormSyncTest extends TestCase
 
         // Assert no assessments exist for unregistered employee
         $this->assertEquals(2, Assessment::count());
+    }
+
+    public function test_sync_stores_separate_assessments_per_fleet_type(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $unit = Unit::create(['code' => 'TNL-1', 'name' => 'Line Maintenance TNL-1']);
+
+        $emp = Employee::create([
+            'nik' => '533457',
+            'name' => 'Aditia Kusuma Wibawa',
+            'unit_id' => $unit->id,
+            'job_role' => 'Technician',
+        ]);
+
+        $skill = Skill::create([
+            'code' => 'CP-SEAT-01-INS',
+            'name' => 'Seat Cover (Inspection)',
+            'section' => 'Seat',
+            'task_dimension' => 'Inspection',
+            'is_active' => true,
+        ]);
+
+        // Two submissions: one for A330, one for A330 NEO
+        $csvContent = implode("\n", [
+            'Timestamp,Employee ID,Employee Name,Position,Unit,Manager,Date,Fleet Type,Seat - Inspection [Seat Cover]',
+            '24/11/2026 10:48:56,533457,Aditia Kusuma Wibawa,Technician,TNL-1,Novita,24/11/2026,A330,3 - Advanced',
+            '24/11/2026 10:50:00,533457,Aditia Kusuma Wibawa,Technician,TNL-1,Novita,24/11/2026,A330 NEO,2 - Independent',
+        ]);
+
+        Http::fake([
+            'docs.google.com/*' => Http::response($csvContent, 200),
+        ]);
+
+        $res = $this->actingAs($admin)->postJson('/api/sync/google-form', [
+            'url' => 'https://docs.google.com/spreadsheets/d/test-sheet-id/edit',
+        ]);
+
+        $res->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('updated_assessments_count', 2);
+
+        // Should have 2 separate assessment records for same employee+skill but different fleet types
+        $a330 = Assessment::where('employee_id', $emp->id)
+            ->where('skill_id', $skill->id)
+            ->where('fleet_type', 'A330')
+            ->first();
+        $this->assertNotNull($a330);
+        $this->assertEquals(3, $a330->current_level);
+
+        $a330Neo = Assessment::where('employee_id', $emp->id)
+            ->where('skill_id', $skill->id)
+            ->where('fleet_type', 'A330 NEO')
+            ->first();
+        $this->assertNotNull($a330Neo);
+        $this->assertEquals(2, $a330Neo->current_level);
+
+        // Employee's fleet_type should contain both
+        $emp->refresh();
+        $this->assertStringContainsString('A330', $emp->fleet_type);
+        $this->assertStringContainsString('A330 NEO', $emp->fleet_type);
+    }
+
+    public function test_sync_handles_level_zero(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $unit = Unit::create(['code' => 'TNL-1', 'name' => 'Line Maintenance TNL-1']);
+
+        $emp = Employee::create([
+            'nik' => '533520',
+            'name' => 'Mareda Nurdiansyah',
+            'unit_id' => $unit->id,
+            'job_role' => 'Technician',
+        ]);
+
+        $skill = Skill::create([
+            'code' => 'CP-SEAT-01-INS',
+            'name' => 'Seat Cover (Inspection)',
+            'section' => 'Seat',
+            'task_dimension' => 'Inspection',
+            'is_active' => true,
+        ]);
+
+        $csvContent = implode("\n", [
+            'Timestamp,Employee ID,Employee Name,Position,Unit,Manager,Date,Fleet Type,Seat - Inspection [Seat Cover]',
+            '24/11/2026 10:48:56,533520,Mareda,Technician,TNL-1,Pondra,24/11/2026,B737,0 - None',
+        ]);
+
+        Http::fake([
+            'docs.google.com/*' => Http::response($csvContent, 200),
+        ]);
+
+        $res = $this->actingAs($admin)->postJson('/api/sync/google-form', [
+            'url' => 'https://docs.google.com/spreadsheets/d/test-id/edit',
+        ]);
+
+        $res->assertStatus(200)->assertJsonPath('updated_assessments_count', 1);
+
+        $assessment = Assessment::where('employee_id', $emp->id)
+            ->where('skill_id', $skill->id)
+            ->where('fleet_type', '737')
+            ->first();
+        $this->assertNotNull($assessment);
+        $this->assertEquals(0, $assessment->current_level);
     }
 
     public function test_artisan_command_syncs_successfully(): void
@@ -137,7 +247,10 @@ class GoogleFormSyncTest extends TestCase
         $this->artisan('gform:sync https://docs.google.com/spreadsheets/d/test-id/edit')
             ->assertSuccessful();
 
-        $assessment = Assessment::where('employee_id', $emp->id)->where('skill_id', $skill->id)->first();
+        $assessment = Assessment::where('employee_id', $emp->id)
+            ->where('skill_id', $skill->id)
+            ->where('fleet_type', '737')
+            ->first();
         $this->assertNotNull($assessment);
         $this->assertEquals(4, $assessment->current_level);
 

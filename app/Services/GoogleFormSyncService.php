@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Log;
 
 class GoogleFormSyncService
 {
-    public const DEFAULT_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1aJ9R9nrgItw0k5Wcmsdb4keibgXNqk8RnXf4X6qsC4U/edit?usp=sharing';
+    public const DEFAULT_SHEET_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQeN6MRwZCJOOZJcmXRrI09FNCZ1f4e9_nRjA2dgfw5f3ohOFNJTFsEZxF0xQcBReVVlZO3ABdNCTuK/pub?output=csv';
 
     /**
      * Normalize Google Sheet URL to direct CSV export format.
@@ -270,6 +270,19 @@ class GoogleFormSyncService
                 }
             }
 
+            // Determine the fleet type for this row's assessments
+            $rowFleetType = null;
+            if ($fleetTypeCol !== null && isset($row[$fleetTypeCol])) {
+                $rawFt = trim($row[$fleetTypeCol]);
+                if ($rawFt !== '' && $rawFt !== '-') {
+                    // If the row has a single fleet type, use it directly.
+                    // If comma-separated (e.g. "B737, A330"), use the first one
+                    // as the assessment context for this form submission.
+                    $ftParts = array_values(array_filter(array_map('trim', preg_split('/[,;\/]+/', $rawFt))));
+                    $rowFleetType = ! empty($ftParts) ? $this->normalizeFleetToken($ftParts[0]) : null;
+                }
+            }
+
             foreach ($colToSkillMap as $colIdx => $skillId) {
                 if (! isset($row[$colIdx])) {
                     continue;
@@ -280,13 +293,14 @@ class GoogleFormSyncService
                     continue;
                 }
 
-                // Parse 1..4 level from string (e.g. "3 - Advanced" -> 3)
-                if (preg_match('/^([1-4])/', $cellVal, $valMatches)) {
+                // Parse 0..4 level from string (e.g. "3 - Advanced" -> 3, "0 - None" -> 0)
+                if (preg_match('/^([0-4])/', $cellVal, $valMatches)) {
                     $newLevel = (int) $valMatches[1];
 
                     $assessment = Assessment::firstOrNew([
                         'employee_id' => $employee->id,
                         'skill_id' => $skillId,
+                        'fleet_type' => $rowFleetType,
                     ]);
 
                     $oldLevel = $assessment->exists ? $assessment->current_level : null;
@@ -333,5 +347,15 @@ class GoogleFormSyncService
             'matched_employees' => $matchedEmployees,
             'skipped_employees' => $skippedEmployees,
         ];
+    }
+
+    /**
+     * Normalize a fleet type token: strip leading 'B' from Boeing codes, uppercase.
+     */
+    private function normalizeFleetToken(string $token): string
+    {
+        $t = strtoupper(trim($token));
+
+        return (string) preg_replace('/^B(?=\d)/', '', $t);
     }
 }

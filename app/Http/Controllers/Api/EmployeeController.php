@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Assessment;
 use App\Models\AssessmentHistory;
 use App\Models\Employee;
 use App\Models\Skill;
@@ -59,14 +60,28 @@ class EmployeeController extends Controller
             return response()->json(['message' => 'Forbidden.'], 403);
         }
 
-        $employee->load(['unit', 'assessments.skill']);
+        $employee->load('unit');
+
+        // Load assessments optionally filtered by fleet_type
+        $assessmentQuery = Assessment::where('employee_id', $employee->id)->with('skill');
+
+        if ($request->filled('fleet_type')) {
+            $fleetTypeFilter = $request->string('fleet_type')->toString();
+            $normalizedFilter = $this->normalizeFleetToken($fleetTypeFilter);
+            $assessmentQuery->where(function ($q) use ($normalizedFilter) {
+                $q->where('fleet_type', $normalizedFilter)
+                    ->orWhereNull('fleet_type');
+            });
+        }
+
+        $employeeAssessments = $assessmentQuery->get();
 
         // Radar chart data: all skills for this employee's unit
         $skills = Skill::where(fn ($q) => $q->where('unit_id', $employee->unit_id)->orWhereNull('unit_id'))
             ->active()
             ->orderBy('sort_order')
             ->get();
-        $assessmentsMap = $employee->assessments->keyBy('skill_id');
+        $assessmentsMap = $employeeAssessments->keyBy('skill_id');
 
         $radarData = [];
         $gaps = [];
@@ -138,7 +153,7 @@ class EmployeeController extends Controller
         }
 
         // Recent history for this employee's assessments
-        $assessmentIds = $employee->assessments->pluck('id')->toArray();
+        $assessmentIds = $employeeAssessments->pluck('id')->toArray();
         $history = AssessmentHistory::with(['assessment.skill', 'changedBy'])
             ->whereIn('assessment_id', $assessmentIds)
             ->orderByDesc('changed_at')
@@ -150,6 +165,15 @@ class EmployeeController extends Controller
             ->whereHas('unitAccess', fn ($q) => $q->where('units.id', $employee->unit_id))
             ->first();
 
+        // Get distinct fleet types this employee has assessments for
+        $employeeFleetTypes = Assessment::where('employee_id', $employee->id)
+            ->whereNotNull('fleet_type')
+            ->distinct()
+            ->pluck('fleet_type')
+            ->sort()
+            ->values()
+            ->toArray();
+
         return response()->json([
             'employee' => $employee->load('verifiedBy'),
             'manager_name' => $manager?->name ?? ('Manager '.($employee->unit?->name ?? 'Unit')),
@@ -159,6 +183,7 @@ class EmployeeController extends Controller
             'gaps' => $gaps,
             'competencies' => $competencies,
             'history' => $history,
+            'available_fleet_types' => $employeeFleetTypes,
         ]);
     }
 
@@ -238,5 +263,12 @@ class EmployeeController extends Controller
         $employee->delete();
 
         return response()->json(['message' => 'Employee deleted.']);
+    }
+
+    private function normalizeFleetToken(string $token): string
+    {
+        $t = strtoupper(trim($token));
+
+        return (string) preg_replace('/^B(?=\d)/', '', $t);
     }
 }

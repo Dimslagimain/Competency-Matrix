@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import AppLayout from '@/Components/AppLayout.vue'
 import { LEVEL_COLORS, cellStyle, formatCell } from '@/lib/colors'
 import axios from 'axios'
@@ -21,6 +21,10 @@ const gaps = ref<Array<any>>([])
 const history = ref<Array<any>>([])
 const competencies = ref<Array<any>>([])
 const rawRadarData = ref<Array<any>>([])
+
+// Fleet type filter for viewing assessments per fleet type
+const selectedFleetType = ref<string>('')
+const availableFleetTypes = ref<string[]>([])
 
 // Manager Verification
 const managerSummary = ref<{ strengths: string; development_areas: string; recommended_action: string } | null>(null)
@@ -79,7 +83,11 @@ const matrixSearch = ref('')
 async function fetchEmployee() {
   loading.value = true
   try {
-    const res = await axios.get(`/api/employees/${props.employee_id}`)
+    const res = await axios.get(`/api/employees/${props.employee_id}`, {
+      params: {
+        fleet_type: selectedFleetType.value || undefined,
+      },
+    })
     employee.value = res.data.employee
     managerName.value = res.data.manager_name || ''
     assessmentDate.value = res.data.assessment_date || ''
@@ -88,6 +96,7 @@ async function fetchEmployee() {
     history.value = res.data.history
     competencies.value = res.data.competencies || []
     rawRadarData.value = res.data.radar_data || []
+    availableFleetTypes.value = res.data.available_fleet_types || []
     // Manager verification state from API
     const emp = res.data.employee
     managerSummary.value = emp.manager_summary ?? null
@@ -367,6 +376,10 @@ onMounted(() => {
     barChart?.resize()
   })
 })
+
+watch(selectedFleetType, () => {
+  fetchEmployee()
+})
 </script>
 
 <template>
@@ -491,6 +504,31 @@ onMounted(() => {
             <span class="font-bold text-[#1E3A5F]">{{ summary?.count_capable }} / {{ summary?.required_capable }}</span>
           </div>
         </div>
+      </div>
+
+      <!-- Fleet Type Filter Bar -->
+      <div v-if="availableFleetTypes.length > 0" class="bg-white px-5 py-3 rounded-xl border border-gray-200 shadow-sm flex items-center gap-3 flex-wrap">
+        <span class="text-xs font-bold text-gray-600 uppercase">Lihat Kompetensi per Fleet Type:</span>
+        <button
+          @click="selectedFleetType = ''"
+          :class="[
+            'px-3 py-1 rounded-md text-xs font-semibold transition',
+            selectedFleetType === '' ? 'bg-[#1E3A5F] text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+          ]"
+        >
+          Semua Fleet
+        </button>
+        <button
+          v-for="ft in availableFleetTypes"
+          :key="ft"
+          @click="selectedFleetType = ft"
+          :class="[
+            'px-3 py-1 rounded-md text-xs font-semibold transition',
+            selectedFleetType === ft ? 'bg-[#0284C7] text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+          ]"
+        >
+          {{ ft }}
+        </button>
       </div>
 
       <!-- ============================================================== -->

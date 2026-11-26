@@ -177,7 +177,10 @@ async function fetchCabinSheet() {
   loadingSheet.value = true
   try {
     const res = await axios.get('/api/matrix/cabin-sheet', {
-      params: { employee_id: selectedCabinEmployeeId.value },
+      params: {
+        employee_id: selectedCabinEmployeeId.value,
+        fleet_type: selectedFleetType.value || undefined,
+      },
     })
     cabinSheetData.value = res.data
   } catch (err) {
@@ -664,7 +667,12 @@ function onSearchInput() {
             <div v-if="cabinSheetData?.employee" class="border-l border-gray-200 pl-4 space-y-0.5 text-xs text-gray-600">
               <div><span class="font-bold text-gray-900">Position:</span> {{ cabinSheetData.employee.job_role }}</div>
               <div><span class="font-bold text-gray-900">Unit:</span> {{ cabinSheetData.employee.unit?.name }}</div>
-              <div><span class="font-bold text-gray-900">Fleet Type:</span> B737, A330, B777, B737 MAX, ATR</div>
+              <div><span class="font-bold text-gray-900">Fleet Type:</span>
+                <template v-if="cabinSheetData.employee.fleet_type">
+                  <span v-for="ft in String(cabinSheetData.employee.fleet_type).split(',').map((s: string) => s.trim()).filter(Boolean)" :key="ft" class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-blue-50 text-[#1E3A5F] border border-blue-200 ml-1">{{ ft }}</span>
+                </template>
+                <span v-else class="text-gray-400 italic ml-1">Belum diatur</span>
+              </div>
             </div>
           </div>
 

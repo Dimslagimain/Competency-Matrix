@@ -14,7 +14,7 @@ class Assessment extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'employee_id', 'skill_id', 'current_level', 'target_level',
+        'employee_id', 'skill_id', 'fleet_type', 'current_level', 'target_level',
         'is_exempt', 'note', 'updated_by', 'updated_at',
     ];
 

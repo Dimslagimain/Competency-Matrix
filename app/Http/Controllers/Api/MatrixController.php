@@ -90,13 +90,23 @@ class MatrixController extends Controller
             }
         }
 
-        // Load all relevant assessments
+        // Load all relevant assessments (filtered by fleet_type when selected)
         $empIds = $employees->pluck('id')->toArray();
         $skillIds = $skills->pluck('id')->toArray();
 
-        $assessments = Assessment::whereIn('employee_id', $empIds)
-            ->whereIn('skill_id', $skillIds)
-            ->get();
+        $assessmentQuery = Assessment::whereIn('employee_id', $empIds)
+            ->whereIn('skill_id', $skillIds);
+
+        if ($request->filled('fleet_type')) {
+            $fleetTypeFilter = $request->string('fleet_type')->toString();
+            $normalizedFilter = $this->normalizeFleetToken($fleetTypeFilter);
+            $assessmentQuery->where(function ($q) use ($normalizedFilter) {
+                $q->where('fleet_type', $normalizedFilter)
+                    ->orWhereNull('fleet_type');
+            });
+        }
+
+        $assessments = $assessmentQuery->get();
 
         foreach ($assessments as $a) {
             if (isset($matrix[$a->employee_id][$a->skill_id])) {
@@ -172,7 +182,18 @@ class MatrixController extends Controller
             ->active()
             ->orderBy('sort_order')
             ->get();
-        $assessments = Assessment::where('employee_id', $employee->id)->get()->keyBy('skill_id');
+        $assessmentQuery = Assessment::where('employee_id', $employee->id);
+
+        if ($request->filled('fleet_type')) {
+            $fleetTypeFilter = $request->string('fleet_type')->toString();
+            $normalizedFilter = $this->normalizeFleetToken($fleetTypeFilter);
+            $assessmentQuery->where(function ($q) use ($normalizedFilter) {
+                $q->where('fleet_type', $normalizedFilter)
+                    ->orWhereNull('fleet_type');
+            });
+        }
+
+        $assessments = $assessmentQuery->get()->keyBy('skill_id');
 
         // Group technical skills by section and component
         $sections = [];

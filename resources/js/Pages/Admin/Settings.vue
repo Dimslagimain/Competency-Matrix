@@ -14,7 +14,7 @@ const message = ref('')
 const errorMsg = ref('')
 
 // ─── GOOGLE FORM SYNC ────────────────────────────────────────────────────────
-const gformUrl = ref('https://docs.google.com/spreadsheets/d/1aJ9R9nrgItw0k5Wcmsdb4keibgXNqk8RnXf4X6qsC4U/edit?usp=sharing')
+const gformUrl = ref('https://docs.google.com/spreadsheets/d/e/2PACX-1vQeN6MRwZCJOOZJcmXRrI09FNCZ1f4e9_nRjA2dgfw5f3ohOFNJTFsEZxF0xQcBReVVlZO3ABdNCTuK/pub?output=csv')
 const gformSyncing = ref(false)
 const gformSuccessMsg = ref('')
 const gformErrorMsg = ref('')
