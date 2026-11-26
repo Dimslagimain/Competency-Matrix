@@ -383,7 +383,7 @@ function onSearchInput() {
   <AppLayout>
     <template #header>
       <div>
-        <h1 class="text-lg font-bold text-[#1E3A5F] leading-tight">Skills Matrix Interaktif</h1>
+        <h1 class="text-lg font-bold text-[#1E3A5F] leading-tight">Skills Kompetensi Matrix</h1>
         <p class="text-xs text-gray-500">Mendukung Matriks Tim dan Lembar Kerja Cabin Production (11 Section & 4 Sub-task)</p>
       </div>
     </template>

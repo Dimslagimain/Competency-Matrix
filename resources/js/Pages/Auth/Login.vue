@@ -59,8 +59,8 @@ function fillDemo(email: string, pass: string = 'password123') {
       <!-- Top Bar / Version Badge -->
       <div class="flex items-center justify-between mb-3 flex-shrink-0">
         <div class="flex items-center gap-2 lg:hidden">
-          <div class="w-7 h-7 bg-[#1E3A5F] text-white rounded-lg flex items-center justify-center font-black text-xs">
-            GMF
+          <div class="w-8 h-8 bg-white border border-gray-200 rounded-lg p-1 flex items-center justify-center shadow-xs">
+            <img src="/images/gmf-logo.png" alt="GMF AeroAsia" class="w-full h-full object-contain" />
           </div>
           <span class="font-bold text-gray-800 text-xs sm:text-sm">Competency Matrix</span>
         </div>
@@ -71,8 +71,8 @@ function fillDemo(email: string, pass: string = 'password123') {
       <div class="w-full max-w-md mx-auto my-auto py-2">
         <!-- Logo GMF & Brand Header (Desktop) -->
         <div class="hidden lg:flex items-center gap-3 mb-6">
-          <div class="w-11 h-11 bg-[#1E3A5F] text-white rounded-xl flex items-center justify-center font-black text-sm shadow-md flex-shrink-0">
-            GMF
+          <div class="w-11 h-11 bg-white border border-gray-200 rounded-xl p-1.5 flex items-center justify-center shadow-sm flex-shrink-0">
+            <img src="/images/gmf-logo.png" alt="GMF AeroAsia" class="w-full h-full object-contain" />
           </div>
           <div>
             <div class="text-[#1E3A5F] font-bold text-base leading-tight">GMF AeroAsia</div>
