@@ -15,11 +15,6 @@ function submit() {
     onFinish: () => form.reset('password'),
   })
 }
-
-function fillDemo(email: string, pass: string = 'password123') {
-  form.email = email
-  form.password = pass
-}
 </script>
 
 <template>
@@ -190,41 +185,6 @@ function fillDemo(email: string, pass: string = 'password123') {
             <span>{{ form.processing ? 'Memverifikasi...' : 'Masuk ke Dashboard' }}</span>
           </button>
         </form>
-
-        <!-- Akun Demo Cepat (Quick Fill) -->
-        <div class="mt-6 pt-4 border-t border-gray-100">
-          <div class="mb-2.5">
-            <span class="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
-              Pilihan Akun Demo (Klik untuk Isi):
-            </span>
-          </div>
-          <div class="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              @click="fillDemo('admin@gmf-aeroasia.co.id')"
-              class="text-left px-2.5 py-2 bg-blue-50/70 hover:bg-blue-100/80 border border-blue-200/60 rounded-lg transition group"
-            >
-              <div class="text-[11px] font-bold text-blue-900 group-hover:text-blue-950">Admin</div>
-              <div class="text-[10px] text-blue-700/80 truncate font-mono">admin</div>
-            </button>
-            <button
-              type="button"
-              @click="fillDemo('hc@gmf-aeroasia.co.id')"
-              class="text-left px-2.5 py-2 bg-purple-50/70 hover:bg-purple-100/80 border border-purple-200/60 rounded-lg transition group"
-            >
-              <div class="text-[11px] font-bold text-purple-900 group-hover:text-purple-950">HC</div>
-              <div class="text-[10px] text-purple-700/80 truncate font-mono">hc</div>
-            </button>
-            <button
-              type="button"
-              @click="fillDemo('manager.lm@gmf-aeroasia.co.id')"
-              class="text-left px-2.5 py-2 bg-emerald-50/70 hover:bg-emerald-100/80 border border-emerald-200/60 rounded-lg transition group"
-            >
-              <div class="text-[11px] font-bold text-emerald-900 group-hover:text-emerald-950">Manager</div>
-              <div class="text-[10px] text-emerald-700/80 truncate font-mono">manager</div>
-            </button>
-          </div>
-        </div>
       </div>
 
       <!-- Bottom Footer -->
