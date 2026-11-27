@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Assessment;
 use App\Models\Skill;
+use App\Support\AppSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -34,6 +35,9 @@ class SkillController extends Controller
             ->whereHas('employee', fn ($q) => $q->active())
             ->get();
 
+        $capableThreshold = AppSettings::capableThreshold();
+        $trainerThreshold = AppSettings::trainerThreshold();
+
         // Level distribution (1-4)
         $distribution = [1 => 0, 2 => 0, 3 => 0, 4 => 0];
         $capableStaff = [];
@@ -49,8 +53,8 @@ class SkillController extends Controller
                 $distribution[$a->current_level]++;
             }
 
-            // Capable: level >= 3
-            if ($a->current_level >= 3) {
+            // Capable: level >= capable_threshold
+            if ($a->current_level !== null && $a->current_level >= $capableThreshold) {
                 $capableStaff[] = [
                     'id' => $a->employee->id,
                     'name' => $a->employee->name,
@@ -61,8 +65,8 @@ class SkillController extends Controller
                 ];
             }
 
-            // Trainer: level == 4
-            if ($a->current_level === 4) {
+            // Trainer: level >= trainer_threshold
+            if ($a->current_level !== null && $a->current_level >= $trainerThreshold) {
                 $trainers[] = [
                     'id' => $a->employee->id,
                     'name' => $a->employee->name,
@@ -71,8 +75,8 @@ class SkillController extends Controller
                 ];
             }
 
-            // Gap: required (target >= 3) but current < target
-            if ($a->target_level >= 3 && ($a->current_level === null || $a->current_level < $a->target_level)) {
+            // Gap: required (target >= capable_threshold) but current < target
+            if ($a->target_level >= $capableThreshold && ($a->current_level === null || $a->current_level < $a->target_level)) {
                 $gapStaff[] = [
                     'id' => $a->employee->id,
                     'name' => $a->employee->name,
@@ -91,6 +95,10 @@ class SkillController extends Controller
             'capable_staff' => $capableStaff,
             'gap_staff' => $gapStaff,
             'trainers' => $trainers,
+            'thresholds' => [
+                'capable' => $capableThreshold,
+                'trainer' => $trainerThreshold,
+            ],
         ]);
     }
 

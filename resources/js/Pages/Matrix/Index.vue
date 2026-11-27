@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
+import { usePage } from '@inertiajs/vue3'
 import AppLayout from '@/Components/AppLayout.vue'
 import CompetencyLegend from '@/Components/CompetencyLegend.vue'
 import { cellStyle, formatCell, LEVEL_COLORS } from '@/lib/colors'
@@ -20,6 +21,9 @@ interface Props {
 }
 
 const props = defineProps<Props>()
+
+const pageProps = usePage().props as any
+const capableThreshold = computed(() => pageProps.appSettings?.capable_threshold ?? 3)
 
 const selectedUnitId = ref<number | null>(props.default_unit_id)
 const selectedRole = ref<string>('')
@@ -101,7 +105,7 @@ const crewCompetenciesList = computed(() => {
     const tar = cell.target_level
     const isExempt = Boolean(cell.is_exempt)
     const gap = (!isExempt && tar !== null && (cur === null || cur < tar)) ? Math.max(0, tar - (cur ?? 0)) : 0
-    const isCapable = !isExempt && cur !== null && cur >= 3
+    const isCapable = !isExempt && cur !== null && cur >= capableThreshold.value
 
     return {
       skill: s,
@@ -337,9 +341,9 @@ function recalculateEmployeeSummary(empId: number) {
   })
 
   emp.summary = {
-    count_capable: countCapable(empCells),
-    required_capable: requiredCapable(empCells),
-    gap: capabilityGap(empCells),
+    count_capable: countCapable(empCells, capableThreshold.value),
+    required_capable: requiredCapable(empCells, capableThreshold.value),
+    gap: capabilityGap(empCells, capableThreshold.value),
     current_pct: Math.round(currentScorePercent(empCells) * 10) / 10,
     target_pct: Math.round(targetScorePercent(empCells) * 10) / 10,
   }
@@ -356,9 +360,9 @@ function recalculateSkillSummary(skillId: number) {
   })
 
   skillSummaries.value[skillId] = {
-    count_capable_staff: countCapable(skillCells),
-    required_staff: requiredCapable(skillCells),
-    gap: capabilityGap(skillCells),
+    count_capable_staff: countCapable(skillCells, capableThreshold.value),
+    required_staff: requiredCapable(skillCells, capableThreshold.value),
+    gap: capabilityGap(skillCells, capableThreshold.value),
     current_pct: Math.round(currentScorePercent(skillCells) * 10) / 10,
     target_pct: Math.round(targetScorePercent(skillCells) * 10) / 10,
   }
@@ -962,7 +966,7 @@ function onSearchInput() {
             <span class="text-lg font-extrabold text-[#1E3A5F]">{{ selectedCrew.summary?.target_pct ?? 0 }}%</span>
           </div>
           <div class="bg-white p-3 rounded-xl border border-gray-200 shadow-xs">
-            <span class="block text-[10px] uppercase font-bold text-gray-500">Capable (L≥3)</span>
+            <span class="block text-[10px] uppercase font-bold text-gray-500">Capable (L≥{{ capableThreshold }})</span>
             <span class="text-lg font-extrabold text-blue-700">{{ selectedCrew.summary?.count_capable ?? 0 }}</span>
           </div>
           <div class="bg-white p-3 rounded-xl border border-gray-200 shadow-xs">
@@ -992,7 +996,7 @@ function onSearchInput() {
             >
               <option value="">Semua Status</option>
               <option value="gap">Butuh Peningkatan (Ada Gap)</option>
-              <option value="capable">Kompeten (L≥3)</option>
+              <option value="capable">Kompeten (L≥{{ capableThreshold }})</option>
               <option value="exempt">Dikecualikan (Exempt)</option>
             </select>
           </div>

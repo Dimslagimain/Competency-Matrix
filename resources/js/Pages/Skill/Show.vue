@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import AppLayout from '@/Components/AppLayout.vue'
 import axios from 'axios'
 import * as echarts from 'echarts'
+import { usePage } from '@inertiajs/vue3'
 
 interface Props {
   skill_id: number
@@ -10,6 +11,11 @@ interface Props {
 }
 
 const props = defineProps<Props>()
+
+// Read appSettings from Inertia shared props
+const pageProps = usePage().props as any
+const capableThreshold = computed(() => pageProps.appSettings?.capable_threshold ?? 3)
+const trainerThreshold = computed(() => pageProps.appSettings?.trainer_threshold ?? 4)
 
 const loading = ref(true)
 const skill = ref<any>(null)
@@ -105,7 +111,7 @@ onMounted(() => {
 
           <div class="flex items-center gap-4 bg-gray-50 p-4 rounded-xl border border-gray-200">
             <div class="text-center px-3">
-              <div class="text-xs text-gray-500">Capable (L3+)</div>
+              <div class="text-xs text-gray-500">Capable (L{{ capableThreshold }}+)</div>
               <div class="text-2xl font-bold text-green-600">{{ capableStaff.length }}</div>
             </div>
             <div class="text-center px-3 border-l border-gray-300">
@@ -113,7 +119,7 @@ onMounted(() => {
               <div class="text-2xl font-bold text-red-600">{{ gapStaff.length }}</div>
             </div>
             <div class="text-center px-3 border-l border-gray-300">
-              <div class="text-xs text-gray-500">Trainers (L4)</div>
+              <div class="text-xs text-gray-500">Trainers (L{{ trainerThreshold }})</div>
               <div class="text-2xl font-bold text-purple-600">{{ trainers.length }}</div>
             </div>
           </div>
@@ -130,7 +136,7 @@ onMounted(() => {
         <!-- Trainers (L4) -->
         <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm flex flex-col">
           <h3 class="text-sm font-bold text-[#1E3A5F] mb-3 flex items-center gap-2">
-            <span>Kandidat Trainer (Level 4 - Expert)</span>
+            <span>Kandidat Trainer (Level {{ trainerThreshold }} - Expert)</span>
             <span class="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full font-bold">{{ trainers.length }}</span>
           </h3>
           <div class="flex-1 overflow-y-auto space-y-2 max-h-64">
@@ -148,7 +154,7 @@ onMounted(() => {
               </span>
             </div>
             <div v-if="trainers.length === 0" class="p-6 text-center text-gray-400 text-xs">
-              Belum ada pegawai dengan level 4 (Expert) pada skill ini.
+              Belum ada pegawai dengan level {{ trainerThreshold }} (Expert) pada skill ini.
             </div>
           </div>
         </div>
@@ -158,7 +164,7 @@ onMounted(() => {
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <!-- Capable Staff -->
         <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
-          <h3 class="text-sm font-bold text-green-700 mb-3">Pegawai Capable (Level 3+)</h3>
+          <h3 class="text-sm font-bold text-green-700 mb-3">Pegawai Capable (Level {{ capableThreshold }}+)</h3>
           <div class="space-y-2 max-h-64 overflow-y-auto">
             <div
               v-for="c in capableStaff"

@@ -1,8 +1,8 @@
 /**
  * ScoringService - TypeScript port of PHP ScoringService
  * Matches PRD §8 rules exactly:
- * - CountCapable: count non-exempt with cur >= 3
- * - RequiredCapable: count non-exempt with tar >= 3
+ * - CountCapable: count non-exempt with cur >= capableThreshold
+ * - RequiredCapable: count non-exempt with tar >= capableThreshold
  * - CapabilityGap: max(0, RequiredCapable - CountCapable)
  * - CurrentScore%: sum(cur) / (MAX_LEVEL * count_non_exempt_cur) * 100
  * - TargetScore%: sum(tar) / (MAX_LEVEL * count_non_exempt_tar) * 100
@@ -16,22 +16,23 @@ export type Cell = {
 }
 
 export const MAX_LEVEL = 4
+/** @deprecated Use capableThreshold from appSettings instead */
 export const CAPABLE_THRESHOLD = 3
 
-export function countCapable(cells: Cell[]): number {
+export function countCapable(cells: Cell[], capableThreshold = CAPABLE_THRESHOLD): number {
   return cells.filter(
-    (c) => !c.is_exempt && c.current_level !== null && c.current_level >= CAPABLE_THRESHOLD
+    (c) => !c.is_exempt && c.current_level !== null && c.current_level >= capableThreshold
   ).length
 }
 
-export function requiredCapable(cells: Cell[]): number {
+export function requiredCapable(cells: Cell[], capableThreshold = CAPABLE_THRESHOLD): number {
   return cells.filter(
-    (c) => !c.is_exempt && c.target_level !== null && c.target_level >= CAPABLE_THRESHOLD
+    (c) => !c.is_exempt && c.target_level !== null && c.target_level >= capableThreshold
   ).length
 }
 
-export function capabilityGap(cells: Cell[]): number {
-  return Math.max(0, requiredCapable(cells) - countCapable(cells))
+export function capabilityGap(cells: Cell[], capableThreshold = CAPABLE_THRESHOLD): number {
+  return Math.max(0, requiredCapable(cells, capableThreshold) - countCapable(cells, capableThreshold))
 }
 
 export function currentScorePercent(cells: Cell[]): number {

@@ -22,6 +22,11 @@ class ScoringService
         private readonly int $capableThreshold = 3,
     ) {}
 
+    public function getCapableThreshold(): int
+    {
+        return $this->capableThreshold;
+    }
+
     // -------------------------------------------------------------------------
     // Per-Employee calculations (PRD §8 — column summary right)
     // -------------------------------------------------------------------------

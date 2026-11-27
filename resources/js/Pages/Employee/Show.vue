@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick, watch } from 'vue'
+import { usePage } from '@inertiajs/vue3'
 import AppLayout from '@/Components/AppLayout.vue'
 import { LEVEL_COLORS, cellStyle, formatCell } from '@/lib/colors'
 import axios from 'axios'
@@ -11,6 +12,9 @@ interface Props {
 }
 
 const props = defineProps<Props>()
+
+const pageProps = usePage().props as any
+const capableThreshold = computed(() => pageProps.appSettings?.capable_threshold ?? 3)
 
 const initialLoading = ref(true)
 const fleetLoading = ref(false)
@@ -163,12 +167,12 @@ const sectionSummaryList = computed(() => {
       if (selectedFleetType.value) {
         if (c.current_level !== null && c.current_level !== undefined) {
           entry.total++
-          if (c.current_level >= 3) entry.capable++
+          if (c.current_level >= capableThreshold.value) entry.capable++
           if (c.target_level !== null && c.current_level < c.target_level) entry.gap++
         }
       } else {
         entry.total++
-        if (c.current_level !== null && c.current_level >= 3) entry.capable++
+        if (c.current_level !== null && c.current_level >= capableThreshold.value) entry.capable++
         if (c.target_level !== null && (c.current_level === null || c.current_level < c.target_level)) entry.gap++
       }
     }
@@ -552,7 +556,7 @@ watch(selectedFleetType, () => {
             <span class="block text-[10px] text-gray-400 mt-0.5">Kompetensi yang butuh peningkatan</span>
           </div>
           <div class="flex items-center justify-between text-xs text-gray-600 px-1 font-semibold">
-            <span>Kompeten (L≥3):</span>
+            <span>Kompeten (L≥{{ capableThreshold }}):</span>
             <span class="font-bold text-[#1E3A5F]">{{ summary?.count_capable }} / {{ summary?.required_capable }}</span>
           </div>
         </div>

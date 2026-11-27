@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Support\AppSettings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -20,6 +21,10 @@ class SettingAdminController extends Controller
         $settings = DB::table('settings')->get()->mapWithKeys(function ($item) {
             return [$item->setting_key => json_decode($item->setting_value, true)];
         });
+
+        $settings['capable_threshold'] = $settings['capable_threshold'] ?? AppSettings::capableThreshold();
+        $settings['trainer_threshold'] = $settings['trainer_threshold'] ?? AppSettings::trainerThreshold();
+        $settings['default_target_level'] = $settings['default_target_level'] ?? AppSettings::defaultTargetLevel();
 
         return Inertia::render('Admin/Settings', [
             'settings' => $settings,

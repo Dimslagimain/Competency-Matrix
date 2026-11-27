@@ -75,7 +75,7 @@ function fillDemo(email: string, pass: string = 'password123') {
             <img src="/images/gmf-logo.png" alt="GMF AeroAsia" class="w-full h-full object-contain" />
           </div>
           <div>
-            <div class="text-[#1E3A5F] font-bold text-base leading-tight">GMF AeroAsia</div>
+            <div class="text-[#1E3A5F] font-bold text-base leading-tight">Cabin Line Services</div>
             <div class="text-gray-500 text-xs">Competency Matrix System</div>
           </div>
         </div>

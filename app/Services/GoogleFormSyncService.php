@@ -7,6 +7,7 @@ use App\Models\AssessmentHistory;
 use App\Models\Employee;
 use App\Models\Skill;
 use App\Models\Unit;
+use App\Support\AppSettings;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -358,6 +359,7 @@ class GoogleFormSyncService
                 // Parse 0..4 level from string (e.g. "3 - Advanced" -> 3, "0 - None" -> 0)
                 if (preg_match('/^([0-4])/', $cellVal, $valMatches)) {
                     $newLevel = (int) $valMatches[1];
+                    $defaultTarget = AppSettings::defaultTargetLevel();
 
                     $assessment = Assessment::firstOrNew([
                         'employee_id' => $employee->id,
@@ -366,21 +368,24 @@ class GoogleFormSyncService
                     ]);
 
                     $oldLevel = $assessment->exists ? $assessment->current_level : null;
+                    $oldTarget = $assessment->exists ? $assessment->target_level : null;
                     $oldExempt = $assessment->exists ? (bool) $assessment->is_exempt : false;
+                    $newTarget = $oldTarget ?? $defaultTarget;
 
-                    if ($oldLevel !== $newLevel || $oldExempt) {
+                    if ($oldLevel !== $newLevel || $oldExempt || $oldTarget !== $newTarget) {
                         $assessment->current_level = $newLevel;
+                        $assessment->target_level = $newTarget;
                         $assessment->is_exempt = false;
                         $assessment->updated_by = $userId;
                         $assessment->save();
 
-                        // Log history if level changed
+                        // Log history if level or target changed
                         AssessmentHistory::create([
                             'assessment_id' => $assessment->id,
                             'old_current' => $oldLevel,
                             'new_current' => $newLevel,
-                            'old_target' => $assessment->target_level,
-                            'new_target' => $assessment->target_level,
+                            'old_target' => $oldTarget,
+                            'new_target' => $newTarget,
                             'changed_by' => $userId,
                             'changed_at' => $now,
                             'reason' => 'Sinkronisasi Google Form',

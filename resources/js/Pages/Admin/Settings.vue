@@ -2,10 +2,15 @@
 import AppLayout from '@/Components/AppLayout.vue'
 import { ref, computed, onMounted } from 'vue'
 import axios from 'axios'
+import { usePage } from '@inertiajs/vue3'
 
 const props = defineProps<{
   settings: Record<string, any>
 }>()
+
+// Read shared appSettings from Inertia (for display preview)
+const pageProps = usePage().props as any
+const appSettings = computed(() => pageProps.appSettings ?? { capable_threshold: 3, trainer_threshold: 4, default_target_level: 2 })
 
 // ─── SYSTEM SETTINGS ────────────────────────────────────────────────────────
 const formSettings = ref<Record<string, any>>({ ...props.settings })
@@ -325,12 +330,82 @@ onMounted(fetchUsers)
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm text-gray-600 bg-gray-50 p-4 rounded-lg border border-gray-200">
             <div><span class="font-semibold text-gray-700">Versi:</span> 1.0.0 (Production Ready)</div>
             <div><span class="font-semibold text-gray-700">Skala Penilaian:</span> Level 0 – 4 &amp; Exempt (X)</div>
-            <div><span class="font-semibold text-gray-700">Standar Kompeten (Capable):</span> Level ≥ 3</div>
-            <div><span class="font-semibold text-gray-700">Standar Trainer / Expert:</span> Level 4</div>
+            <div>
+              <span class="font-semibold text-gray-700">Standar Kompeten (Capable):</span>
+              Level ≥ {{ formSettings.capable_threshold ?? appSettings.capable_threshold ?? 3 }}
+            </div>
+            <div>
+              <span class="font-semibold text-gray-700">Standar Trainer / Expert:</span>
+              Level {{ formSettings.trainer_threshold ?? appSettings.trainer_threshold ?? 4 }}
+            </div>
+            <div>
+              <span class="font-semibold text-gray-700">Standar Target Crew (Manager):</span>
+              Level {{ formSettings.default_target_level ?? appSettings.default_target_level ?? 2 }}
+            </div>
           </div>
         </div>
 
         <form @submit.prevent="save" class="space-y-4">
+          <!-- Threshold Configuration -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <!-- Default Target Level -->
+            <div>
+              <label class="block text-xs font-semibold text-gray-700 mb-1">
+                Standar Target Crew (Manager)
+                <span class="font-normal text-gray-500 ml-1">— Default target saat impor spreadsheet</span>
+              </label>
+              <select
+                v-model.number="formSettings.default_target_level"
+                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/40"
+              >
+                <option :value="1">Level 1 (Basic)</option>
+                <option :value="2">Level 2 (Independent) — Default</option>
+                <option :value="3">Level 3 (Capable)</option>
+                <option :value="4">Level 4 (Expert)</option>
+              </select>
+            </div>
+
+            <!-- Capable Threshold -->
+            <div>
+              <label class="block text-xs font-semibold text-gray-700 mb-1">
+                Standar Kompeten (Capable)
+                <span class="font-normal text-gray-500 ml-1">— Level minimum untuk dianggap kompeten</span>
+              </label>
+              <select
+                v-model.number="formSettings.capable_threshold"
+                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/40"
+              >
+                <option :value="1">Level 1 (Basic)</option>
+                <option :value="2">Level 2 (Independent)</option>
+                <option :value="3">Level 3 (Capable) — Default</option>
+                <option :value="4">Level 4 (Expert)</option>
+              </select>
+            </div>
+
+            <!-- Trainer Threshold -->
+            <div>
+              <label class="block text-xs font-semibold text-gray-700 mb-1">
+                Standar Trainer / Expert
+                <span class="font-normal text-gray-500 ml-1">— Level minimum untuk menjadi trainer</span>
+              </label>
+              <select
+                v-model.number="formSettings.trainer_threshold"
+                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/40"
+              >
+                <option :value="1">Level 1 (Basic)</option>
+                <option :value="2">Level 2 (Independent)</option>
+                <option :value="3">Level 3 (Capable)</option>
+                <option :value="4">Level 4 (Expert) — Default</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Validation hint -->
+          <p class="text-xs text-gray-500">
+            <span class="text-amber-600 font-semibold">Catatan:</span>
+            Standar Trainer harus ≥ Standar Kompeten. Perubahan ini akan berdampak pada seluruh perhitungan competency gap dan laporan di semua halaman.
+          </p>
+
           <div class="border-t border-gray-100 pt-4 flex justify-end">
             <button
               type="submit"

@@ -11,6 +11,7 @@ use App\Models\Employee;
 use App\Models\Skill;
 use App\Models\Unit;
 use App\Services\ScoringService;
+use App\Support\AppSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -207,13 +208,13 @@ class MatrixController extends Controller
             if ($request->filled('fleet_type')) {
                 $fleetA = $fleetAssessments->get($skill->id);
                 $cur = $fleetA?->current_level;
-                $tar = $fleetA?->target_level ?? $baseA?->target_level ?? 3;
+                $tar = $fleetA?->target_level ?? $baseA?->target_level ?? AppSettings::defaultTargetLevel();
                 $isExempt = (bool) ($fleetA?->is_exempt ?? false);
                 $aId = $fleetA?->id;
                 $note = $fleetA?->note;
             } else {
                 $cur = $baseA?->current_level;
-                $tar = $baseA?->target_level ?? 3;
+                $tar = $baseA?->target_level ?? AppSettings::defaultTargetLevel();
                 $isExempt = (bool) ($baseA?->is_exempt ?? false);
                 $aId = $baseA?->id;
                 $note = $baseA?->note;

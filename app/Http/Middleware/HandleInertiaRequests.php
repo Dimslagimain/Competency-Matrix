@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\AppSettings;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -38,6 +39,11 @@ class HandleInertiaRequests extends Middleware
             'flash' => [
                 'message' => fn () => $request->session()->get('message'),
                 'error' => fn () => $request->session()->get('error'),
+            ],
+            'appSettings' => fn () => [
+                'capable_threshold' => AppSettings::capableThreshold(),
+                'trainer_threshold' => AppSettings::trainerThreshold(),
+                'default_target_level' => AppSettings::defaultTargetLevel(),
             ],
         ]);
     }

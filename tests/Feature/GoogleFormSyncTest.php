@@ -506,4 +506,76 @@ class GoogleFormSyncTest extends TestCase
         $matrixRes->assertStatus(200)
             ->assertJsonPath("assessments.{$emp->id}.{$skillEmpty->id}.is_exempt", true);
     }
+
+    public function test_sync_assigns_default_target_level_2_and_preserves_existing_manager_target(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $unit = Unit::create(['code' => 'TNL-1', 'name' => 'Line Maintenance TNL-1']);
+
+        $emp = Employee::create([
+            'nik' => '65829927',
+            'name' => 'Dimas Tester',
+            'unit_id' => $unit->id,
+            'job_role' => 'Aircraft Cabin Technician',
+        ]);
+
+        $skillNew = Skill::create([
+            'code' => 'CP-SEAT-01-INS',
+            'name' => 'Seat Cover (Inspection)',
+            'section' => 'Seat',
+            'task_dimension' => 'Inspection',
+            'is_active' => true,
+        ]);
+
+        $skillExisting = Skill::create([
+            'code' => 'CP-SEAT-01-REP',
+            'name' => 'Seat Cover (Replacement)',
+            'section' => 'Seat',
+            'task_dimension' => 'Replacement',
+            'is_active' => true,
+        ]);
+
+        // Pre-existing assessment with manager-set target_level = 4
+        Assessment::create([
+            'employee_id' => $emp->id,
+            'skill_id' => $skillExisting->id,
+            'fleet_type' => 'A330',
+            'current_level' => 1,
+            'target_level' => 4,
+            'is_exempt' => false,
+        ]);
+
+        $csvContent = implode("\n", [
+            'Timestamp,Employee ID,Employee Name,Position,Unit,Manager,Date,Fleet Type,Seat - Inspection [Seat Cover],Seat - Replacement [Seat Cover]',
+            '27/11/2026 10:00:00,65829927,Dimas Tester,Aircraft Cabin Technician,TNL-1,Manager,27/11/2026,A330,3 - Capable,2 - Independent',
+        ]);
+
+        Http::fake([
+            'docs.google.com/*' => Http::response($csvContent, 200),
+        ]);
+
+        $res = $this->actingAs($admin)->postJson('/api/sync/google-form', [
+            'url' => 'https://docs.google.com/spreadsheets/d/test-sheet/edit',
+        ]);
+
+        $res->assertStatus(200)->assertJsonPath('success', true);
+
+        // New assessment from spreadsheet gets default target_level = 2
+        $aNew = Assessment::where('employee_id', $emp->id)
+            ->where('skill_id', $skillNew->id)
+            ->where('fleet_type', 'A330')
+            ->first();
+        $this->assertNotNull($aNew);
+        $this->assertEquals(3, $aNew->current_level);
+        $this->assertEquals(2, $aNew->target_level);
+
+        // Existing assessment preserves manager-set target_level = 4
+        $aExisting = Assessment::where('employee_id', $emp->id)
+            ->where('skill_id', $skillExisting->id)
+            ->where('fleet_type', 'A330')
+            ->first();
+        $this->assertNotNull($aExisting);
+        $this->assertEquals(2, $aExisting->current_level);
+        $this->assertEquals(4, $aExisting->target_level);
+    }
 }

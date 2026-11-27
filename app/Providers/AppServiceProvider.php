@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\Assessment;
 use App\Observers\AssessmentObserver;
 use App\Services\ScoringService;
+use App\Support\AppSettings;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -17,8 +18,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->singleton(ScoringService::class, function () {
-            return new ScoringService(maxLevel: 4, capableThreshold: 3);
+        $this->app->bind(ScoringService::class, function () {
+            return new ScoringService(
+                maxLevel: 4,
+                capableThreshold: AppSettings::capableThreshold(),
+            );
         });
     }
 

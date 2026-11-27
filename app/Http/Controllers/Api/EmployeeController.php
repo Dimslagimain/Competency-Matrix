@@ -9,6 +9,7 @@ use App\Models\Employee;
 use App\Models\Skill;
 use App\Models\User;
 use App\Services\ScoringService;
+use App\Support\AppSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -99,7 +100,7 @@ class EmployeeController extends Controller
                 // When filtered by a specific fleet:
                 // current_level comes strictly from that fleet's self-assessment
                 $cur = $fleetA?->current_level;
-                $tar = $fleetA?->target_level ?? $baseA?->target_level ?? 3;
+                $tar = $fleetA?->target_level ?? $baseA?->target_level ?? AppSettings::defaultTargetLevel();
                 $isExempt = (bool) ($fleetA?->is_exempt ?? false);
                 $assessmentObj = $fleetA ?? $baseA;
             } else {
@@ -107,7 +108,7 @@ class EmployeeController extends Controller
                 // If base has current_level, use it; otherwise fallback to any latest fleet assessment
                 if ($baseA && $baseA->current_level !== null) {
                     $cur = $baseA->current_level;
-                    $tar = $baseA->target_level ?? 3;
+                    $tar = $baseA->target_level ?? AppSettings::defaultTargetLevel();
                     $isExempt = (bool) $baseA->is_exempt;
                     $assessmentObj = $baseA;
                 } else {
@@ -120,7 +121,7 @@ class EmployeeController extends Controller
                         ->latest('id')
                         ->first();
                     $cur = $anyFleetA?->current_level ?? $baseA?->current_level;
-                    $tar = $anyFleetA?->target_level ?? $baseA?->target_level ?? 3;
+                    $tar = $anyFleetA?->target_level ?? $baseA?->target_level ?? AppSettings::defaultTargetLevel();
                     $isExempt = (bool) ($anyFleetA?->is_exempt ?? $baseA?->is_exempt ?? false);
                     $assessmentObj = $anyFleetA ?? $baseA;
                 }
