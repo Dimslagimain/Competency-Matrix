@@ -89,7 +89,7 @@ class CrewJkttnlSeeder extends Seeder
 
             $unit = $unitMap[$uCode];
             $employee = Employee::updateOrCreate(
-                ['nik' => $rec['nik']],
+                ['nik' => $rec['nopeg'] ?? $rec['nik']],
                 [
                     'name' => $rec['name'],
                     'job_role' => $rec['role'],
