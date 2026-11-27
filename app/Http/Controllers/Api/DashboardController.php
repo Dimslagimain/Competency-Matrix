@@ -27,7 +27,7 @@ class DashboardController extends Controller
 
         // Active employees in this unit
         $employees = Employee::with([
-            'assessments' => fn ($q) => $q->with('skill'),
+            'assessments' => fn ($q) => $q->with('skill')->orderByRaw('CASE WHEN fleet_type IS NULL THEN 0 ELSE 1 END'),
         ])
             ->where('unit_id', $unit->id)
             ->active()

@@ -318,12 +318,40 @@ class GoogleFormSyncService
             }
 
             foreach ($colToSkillMap as $colIdx => $skillId) {
-                if (! isset($row[$colIdx])) {
-                    continue;
-                }
+                $cellVal = isset($row[$colIdx]) ? trim($row[$colIdx]) : '';
 
-                $cellVal = trim($row[$colIdx]);
-                if ($cellVal === '' || $cellVal === '-') {
+                // Empty/unfilled cell or explicit X/Exempt -> mark as Exempt (X)
+                if ($cellVal === '' || $cellVal === '-' || strtoupper($cellVal) === 'X' || stripos($cellVal, 'exempt') !== false) {
+                    $assessment = Assessment::firstOrNew([
+                        'employee_id' => $employee->id,
+                        'skill_id' => $skillId,
+                        'fleet_type' => $rowFleetType,
+                    ]);
+
+                    $oldLevel = $assessment->exists ? $assessment->current_level : null;
+                    $oldExempt = $assessment->exists ? (bool) $assessment->is_exempt : false;
+
+                    if (! $assessment->exists || $oldLevel !== null || ! $oldExempt) {
+                        $assessment->current_level = null;
+                        $assessment->is_exempt = true;
+                        $assessment->updated_by = $userId;
+                        $assessment->save();
+
+                        AssessmentHistory::create([
+                            'assessment_id' => $assessment->id,
+                            'old_current' => $oldLevel,
+                            'new_current' => null,
+                            'old_target' => $assessment->target_level,
+                            'new_target' => $assessment->target_level,
+                            'changed_by' => $userId,
+                            'changed_at' => $now,
+                            'reason' => 'Sinkronisasi Google Form (Exempt / Tidak Diisi)',
+                        ]);
+
+                        $updatedAssessmentsCount++;
+                        $empUpdatedSkills++;
+                    }
+
                     continue;
                 }
 
@@ -338,9 +366,11 @@ class GoogleFormSyncService
                     ]);
 
                     $oldLevel = $assessment->exists ? $assessment->current_level : null;
+                    $oldExempt = $assessment->exists ? (bool) $assessment->is_exempt : false;
 
-                    if ($oldLevel !== $newLevel) {
+                    if ($oldLevel !== $newLevel || $oldExempt) {
                         $assessment->current_level = $newLevel;
+                        $assessment->is_exempt = false;
                         $assessment->updated_by = $userId;
                         $assessment->save();
 

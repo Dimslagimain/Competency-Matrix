@@ -106,7 +106,9 @@ class MatrixController extends Controller
             });
         }
 
-        $assessments = $assessmentQuery->get();
+        $assessments = $assessmentQuery
+            ->orderByRaw('CASE WHEN fleet_type IS NULL THEN 0 ELSE 1 END')
+            ->get();
 
         foreach ($assessments as $a) {
             if (isset($matrix[$a->employee_id][$a->skill_id])) {

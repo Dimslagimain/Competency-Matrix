@@ -433,4 +433,77 @@ class GoogleFormSyncTest extends TestCase
         $aEmerInsp = Assessment::where('employee_id', $emp->id)->where('skill_id', $skillEmerInsp->id)->first();
         $this->assertEquals(2, $aEmerInsp->current_level);
     }
+
+    public function test_sync_marks_unfilled_cells_as_exempt(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $unit = Unit::create(['code' => 'TNL-1', 'name' => 'Line Maintenance TNL-1']);
+
+        $emp = Employee::create([
+            'nik' => '533457',
+            'name' => 'Aditia Kusuma Wibawa',
+            'unit_id' => $unit->id,
+            'job_role' => 'Technician',
+        ]);
+
+        $skillFilled = Skill::create([
+            'code' => 'CP-SEAT-01-INS',
+            'name' => 'Seat Cover (Inspection)',
+            'section' => 'Seat',
+            'task_dimension' => 'Inspection',
+            'is_active' => true,
+        ]);
+
+        $skillEmpty = Skill::create([
+            'code' => 'CP-SEAT-01-REP',
+            'name' => 'Seat Cover (Replacement)',
+            'section' => 'Seat',
+            'task_dimension' => 'Replacement',
+            'is_active' => true,
+        ]);
+
+        // Seat Cover (Replacement) is left empty in CSV
+        $csvContent = implode("\n", [
+            'Timestamp,Employee ID,Employee Name,Position,Unit,Manager,Date,Fleet Type,Seat - Inspection [Seat Cover],Seat - Replacement [Seat Cover]',
+            '27/11/2026 08:50:00,533457,Aditia Kusuma Wibawa,Technician,TNL-1,Novita,27/11/2026,A330,3 - Advanced,',
+        ]);
+
+        Http::fake([
+            'docs.google.com/*' => Http::response($csvContent, 200),
+        ]);
+
+        $res = $this->actingAs($admin)->postJson('/api/sync/google-form', [
+            'url' => 'https://docs.google.com/spreadsheets/d/test-sheet/edit',
+        ]);
+
+        $res->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('updated_assessments_count', 2);
+
+        $aFilled = Assessment::where('employee_id', $emp->id)
+            ->where('skill_id', $skillFilled->id)
+            ->where('fleet_type', 'A330')
+            ->first();
+        $this->assertNotNull($aFilled);
+        $this->assertEquals(3, $aFilled->current_level);
+        $this->assertFalse((bool) $aFilled->is_exempt);
+
+        $aEmpty = Assessment::where('employee_id', $emp->id)
+            ->where('skill_id', $skillEmpty->id)
+            ->where('fleet_type', 'A330')
+            ->first();
+        $this->assertNotNull($aEmpty);
+        $this->assertNull($aEmpty->current_level);
+        $this->assertTrue((bool) $aEmpty->is_exempt);
+
+        // Verify Employee API returns is_exempt = true both with fleet filter and without
+        $showRes = $this->actingAs($admin)->getJson("/api/employees/{$emp->id}?fleet_type=A330");
+        $showRes->assertStatus(200)
+            ->assertJsonPath('competencies.1.is_exempt', true)
+            ->assertJsonPath('competencies.1.current_level', null);
+
+        $matrixRes = $this->actingAs($admin)->getJson("/api/matrix?unit_id={$unit->id}&fleet_type=A330");
+        $matrixRes->assertStatus(200)
+            ->assertJsonPath("assessments.{$emp->id}.{$skillEmpty->id}.is_exempt", true);
+    }
 }

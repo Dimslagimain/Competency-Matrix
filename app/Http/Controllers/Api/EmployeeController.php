@@ -113,7 +113,10 @@ class EmployeeController extends Controller
                 } else {
                     $anyFleetA = Assessment::where('employee_id', $employee->id)
                         ->where('skill_id', $skill->id)
-                        ->whereNotNull('current_level')
+                        ->where(function ($q) {
+                            $q->whereNotNull('current_level')
+                                ->orWhere('is_exempt', true);
+                        })
                         ->latest('id')
                         ->first();
                     $cur = $anyFleetA?->current_level ?? $baseA?->current_level;
