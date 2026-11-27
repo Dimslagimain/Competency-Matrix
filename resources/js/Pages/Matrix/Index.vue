@@ -31,7 +31,7 @@ const selectedCategory = ref<string>('')
 const selectedSection = ref<string>('')
 const selectedDimension = ref<string>('')
 const selectedFleetType = ref<string>('')
-const FLEET_TYPE_OPTIONS = ['A330', 'A330 NEO', '737', '737 MAX', '777']
+const FLEET_TYPE_OPTIONS = ['A330', 'A330 NEO', 'B737', 'B737 MAX', 'B777']
 const onlyHasGap = ref<boolean>(false)
 const searchQuery = ref<string>('')
 
