@@ -455,7 +455,7 @@ function onSearchInput() {
                 v-model="selectedUnitId"
                 class="px-3 py-1.5 bg-gray-50 border border-gray-300 rounded-lg text-xs font-semibold text-gray-800 focus:ring-2 focus:ring-[#1E3A5F] outline-none"
               >
-                <optgroup v-if="units.some(u => u.code.startsWith('JKTTNL'))" label="Crew Line Maintenance (JKTTNL)">
+                <optgroup v-if="units.some(u => u.code.startsWith('JKTTNL'))" label="Crew Line Maintenance">
                   <option v-for="u in units.filter(u => u.code.startsWith('JKTTNL'))" :key="u.id" :value="u.id">
                     {{ u.code }} – {{ u.name }}
                   </option>

@@ -321,7 +321,7 @@ watch(selectedUnitId, () => {
             class="w-full sm:w-auto px-3.5 py-1.5 bg-gray-50 hover:bg-gray-100/80 border border-gray-300 rounded-lg text-xs font-bold text-[#1E3A5F] focus:ring-2 focus:ring-[#1E3A5F] outline-none shadow-2xs transition-all cursor-pointer min-w-[280px]"
           >
             <!-- Optgroup for Crew JKTTNL 1-7 -->
-            <optgroup v-if="jkttnlUnits.length > 0" label="Crew Line Maintenance (JKTTNL)">
+            <optgroup v-if="jkttnlUnits.length > 0" label="Crew Line Maintenance">
               <option v-for="u in jkttnlUnits" :key="u.id" :value="u.id">
                 {{ u.code }} – {{ u.name }}
               </option>

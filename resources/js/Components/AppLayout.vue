@@ -113,8 +113,8 @@ function isActive(href: string): boolean {
       <!-- Logo -->
       <div class="flex items-center h-16 px-4 bg-[#152D4A] border-b border-[#2A4F7A] flex-shrink-0">
         <div class="flex items-center gap-3 overflow-hidden">
-          <div class="w-9 h-9 bg-white rounded-lg p-1 flex items-center justify-center flex-shrink-0 shadow-xs">
-            <img src="/images/gmf-logo.png" alt="GMF AeroAsia" class="w-full h-full object-contain" />
+          <div class="w-9 h-9 rounded-full overflow-hidden  flex items-center justify-center flex-shrink-0 shadow-xs">
+            <img src="/images/cabinx.jpeg" alt="Cabin Line Services" class="w-full h-full object-contain" />
           </div>
           <div class="whitespace-nowrap">
             <div class="text-white font-bold text-sm leading-tight">Cabin Line Services</div>

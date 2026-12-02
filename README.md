@@ -1,18 +1,18 @@
 # GMF AeroAsia Competency Matrix Dashboard
 
-Sistem web terpusat, multi-unit, dan interaktif untuk memantau **matriks kompetensi (skills matrix)** pegawai GMF AeroAsia, menggantikan template Excel manual "Client Services Skills Matrix / Training Report".
+Sistem web terpusat, multi-unit, dan interaktif untuk memantau **matriks kompetensi (skills matrix)** pegawai GMF AeroAsia—khususnya unit Cabin Line Services & Maintenance—sebagai pengganti template Excel manual.
 
 ---
 
 ## 🛠️ Tech Stack
 
-- **Backend:** Laravel 13.42.0 (PHP 8.3 / 8.4)
-- **Database:** MySQL 8.4 LTS (InnoDB, utf8mb4_unicode_ci, CHECK constraints)
-- **Frontend:** Vue 3 (Composition API) + Inertia.js + TypeScript
-- **Styling:** Tailwind CSS v4 (Desain GMF: Biru Garuda #1E3A5F & Putih/Abu)
-- **Visualisasi & Charts:** Apache ECharts (Line, Half-Circle Gauge, Donut, Bar, Radar)
-- **Tabel & Interaksi:** TanStack Table & TanStack Virtual (Optimistic update < 100ms)
-- **Excel:** PhpSpreadsheet & Maatwebsite Excel
+- **Backend:** Laravel 13 (PHP 8.3+), Laravel Sanctum, Spatie Laravel Permission
+- **Database:** MySQL 8.4 LTS (InnoDB, `utf8mb4_unicode_ci`) atau SQLite untuk pengembangan/pengujian lokal
+- **Frontend:** Vue 3 (Composition API) + Inertia.js v3 + TypeScript
+- **Styling:** Tailwind CSS v4 (Desain GMF: Biru Garuda `#1E3A5F` & Putih/Abu)
+- **Visualisasi & Charts:** Apache ECharts 6 (Line, Half-Circle Gauge, Donut, Bar, Radar)
+- **Tabel & Interaksi:** TanStack Table & TanStack Virtual (Optimistic update)
+- **Excel & Spreadsheet:** Maatwebsite Excel (`^4.0`) & sinkronisasi CSV Google Sheet
 
 ---
 
@@ -20,24 +20,36 @@ Sistem web terpusat, multi-unit, dan interaktif untuk memantau **matriks kompete
 
 ### Opsi 1: Menjalankan Secara Lokal
 
-1. **Pastikan MySQL 8.4 Berjalan:**
-   - Database: `gmf_competency_matrix`
-   - Port: `3306`
-   - User: `root` (tanpa password)
+1. **Install Dependensi:**
+   ```bash
+   composer install
+   npm install
+   ```
 
-2. **Jalankan Migrasi dan Seed Data:**
+2. **Konfigurasi Environment (`.env`):**
+   - Salin `.env.example` menjadi `.env` lalu sesuaikan koneksi database (MySQL `gmf_competency_matrix` port `3306`, atau SQLite).
+   - Generate application key:
+     ```bash
+     php artisan key:generate
+     ```
+
+3. **Jalankan Migrasi dan Seed Data:**
    ```bash
    php artisan migrate:fresh --seed
    ```
 
-3. **Build Frontend Assets:**
+4. **Build Frontend Assets:**
    ```bash
    npm run build
    ```
 
-4. **Jalankan Server Laravel:**
+5. **Jalankan Server Laravel:**
    ```bash
    php artisan serve
+   ```
+   Atau jalankan server + Vite watch secara bersamaan:
+   ```bash
+   composer dev
    ```
    Aplikasi dapat diakses di: **`http://localhost:8000`**
 
@@ -53,86 +65,93 @@ Akses di: **`http://localhost:8000`**
 
 ---
 
-## 👥 Akun Demo & Hak Akses (RBAC)
+## 👥 Hak Akses (RBAC) & Autentikasi
 
-| Role | Email | Password | Hak Akses |
-|---|---|---|---|
-| **Admin** | `admin@gmf-aeroasia.co.id` | `password123` | Akses penuh seluruh master data, unit, konfigurasi |
-| **HC / Training Officer** | `hc@gmf-aeroasia.co.id` | `password123` | Lihat seluruh unit, kelola skill & target, audit log |
-| **Manager (Line Maint.)** | `manager.lm@gmf-aeroasia.co.id` | `password123` | Lihat & ubah level pegawai pada unit LM |
-| **Manager (Base Maint.)** | `manager.bm@gmf-aeroasia.co.id` | `password123` | Lihat & ubah level pegawai pada unit BM |
-| **Executive (VP Ops)** | `executive@gmf-aeroasia.co.id` | `password123` | Read-only agregat seluruh unit & dashboard |
-| **Pegawai (Viewer)** | `budi.santoso@gmf-aeroasia.co.id` | `password123` | Read-only detail & gap kompetensi milik sendiri |
+Login pada `/login` menggunakan email (atau username) dan kata sandi. Seluruh akun pengguna serta hak akses unit dikelola langsung oleh **Admin** melalui menu **Pengaturan Sistem → Manajemen Akun** (`/admin/settings`).
+
+Role yang tersedia di sistem:
+- **Admin:** Akses penuh master data, unit, skill, pengaturan threshold, sinkronisasi Google Sheet, & manajemen akun.
+- **HC (Human Capital):** Melihat seluruh unit, mengelola skill & target, serta melihat audit log.
+- **Manager:** Melihat, mengubah level, dan memverifikasi kompetensi pegawai pada unit kerja yang ditetapkan.
+- **Executive:** Read-only agregat seluruh unit & dashboard.
+- **Employee:** Read-only detail & gap kompetensi milik sendiri.
 
 ---
 
 ## 📊 Fitur Utama Dashboard
 
 1. **Dashboard Overview (`/dashboard`):**
-   - KPI Cards: Nama Unit, Jumlah Pegawai, Jumlah Skill, Current Score %, Target Score %, Upskill Target Date
-   - **Line Chart ECharts:** *Current vs Target Individual Capability* dengan garis *Broad Capability Threshold (75%)*
-   - **Gauge Chart ECharts:** *Current vs Target Team Capability* dengan 4 zona warna: Broad (0-25%), Developing (25-50%), Capability Threshold (50-75%), Expert (75-100%)
-   - **Donut Chart ECharts:** *Current vs Target vs Absolute Potential Capability*
-   - **Top Skill Gaps Bar Chart:** 10 skill dengan gap terbesar
-   - **Training Priority List:** Tabel prioritas pelatihan pegawai dan tombol Export Excel
+   - KPI Cards: Nama Unit, Jumlah Pegawai, Jumlah Skill, Current Score %, Target Score %, Upskill Target Date.
+   - **Line Chart ECharts:** *Current vs Target Individual Capability*.
+   - **Gauge Chart ECharts:** *Current vs Target Team Capability* (zona Broad, Developing, Capability Threshold, Expert).
+   - **Donut Chart ECharts:** *Current vs Target vs Absolute Potential Capability*.
+   - **Top Skill Gaps Bar Chart:** 10 skill dengan gap terbesar.
+   - **Training Priority List:** Tabel prioritas pelatihan pegawai dan tombol Export Excel.
 
 2. **Interactive Skills Matrix (`/matrix`):**
-   - Sel interaktif dengan format **`Current>Target`** dan pewarnaan otomatis:
-     - `1`: Belum capable (`#C00000`)
-     - `2`: Training dimulai (`#F5A623`)
-     - `3`: Capable (`#5CB85C`)
-     - `4`: Expert / Trainer (`#7030A0`)
-     - `X`: Exempt (Dikecualikan dari seluruh perhitungan skor)
-   - Popover edit cepat untuk mengubah current, target, dan catatan asesmen
-   - **Optimistic update:** skor pegawai, skill, dan tabel terupdate instan (<100ms) tanpa reload
-   - Ringkasan kanan: Capable, Required, Gap (merah jika > 0), Current %, Target %
-   - Ringkasan bawah: Capable Staff, Required Staff, Gap (merah jika > 0), Current Skill %
+   - Sel interaktif dengan format **`Current>Target`** dan pewarnaan standar GMF:
+     - `0`: No Competency / Never Performed (`#64748B`)
+     - `1`: Basic – Need Supervision (`#C00000`)
+     - `2`: Independent – Intermediate (`#F5A623`)
+     - `3`: Advanced – Capable (`#5CB85C`)
+     - `4`: Expert – Trainer / Troubleshooter (`#7030A0`)
+     - `X`: Exempt / Dikecualikan (`#9CA3AF`, termasuk item yang tidak diisi pada Google Form)
+   - Filter **Unit Kerja**, **Section Komponen**, **Fleet Type** (`A330`, `A330 NEO`, `737`, `737 MAX`, `777`), **Dimensi Sub-Task** (`Inspection`, `Knowledge`, `Perform`, `Repair`, `Replacement`, `Troubleshooting`), dan **Hanya yang Gap**.
+   - Tampilan **Matrix Tim** & **Lembar Kerja Cabin (Excel Style)** serta modal ringkasan detail per crew.
+   - Popover edit cepat untuk mengubah `current_level`, `target_level`, status `Exempt`, dan catatan asesmen dengan optimistic update.
 
 3. **Detail Pegawai (`/employees/{id}`):**
-   - Radar chart kompetensi *Current vs Target* per skill
-   - Daftar gap kompetensi & rekomendasi pelatihan
-   - Timeline riwayat perubahan level (audit history)
+   - Filter kompetensi per **Fleet Type** (*Semua Fleet* atau per armada).
+   - **Grafik Analisis Kompetensi Crew:** *Radar Kompetensi* dan *Capaian per Seksi* beserta ringkasan jumlah level (`L0`–`L4` & `X`).
+   - Matriks teknis crew per seksi dan sub-task, daftar gap kompetensi, form verifikasi manager, dan timeline riwayat perubahan level.
 
 4. **Detail Skill (`/skills/{id}`):**
-   - Histogram distribusi level pegawai (1-4)
-   - Daftar pegawai capable dan pegawai yang masih gap
-   - Daftar kandidat trainer (pegawai level 4)
+   - Histogram distribusi level pegawai (1–4).
+   - Daftar pegawai **Capable** (`Level ≥ capable_threshold`), pegawai dengan **Gap**, dan kandidat **Trainer** (`Level ≥ trainer_threshold`).
 
-5. **Tren & Snapshot (`/trend`):**
-   - Grafik tren peningkatan kapabilitas tim dari waktu ke waktu
-   - Fitur ambil snapshot manual & riwayat snapshot bulanan
+5. **Tren & Snapshot (`/trends` / `/trend`):**
+   - Grafik tren peningkatan kapabilitas tim dari waktu ke waktu, pengambilan snapshot manual, dan riwayat snapshot.
 
 6. **Audit Log (`/audit-log`):**
-   - Pencatatan seluruh perubahan level: siapa, kapan, nilai lama, nilai baru, dan alasan
+   - Pencatatan seluruh perubahan level (`old_current`, `new_current`, `old_target`, `new_target`), pelaku perubahan, waktu, dan alasan.
 
-7. **Import & Export (`/api/export/matrix.xlsx` & `/api/import`):**
-   - Export Excel matriks kompetensi lengkap
-   - Template import CSV di `templates/import_template.csv`
+7. **Panel Admin (`/admin/units`, `/admin/employees`, `/admin/skills`, `/admin/settings`):**
+   - Manajemen Master Data Unit Kerja, Pegawai, dan Kompetensi/Skill.
+   - **Pengaturan Standar Kompetensi (`/admin/settings`):**
+     - **Standar Target Crew (Manager)** (`default_target_level`, default: Level `2`).
+     - **Standar Kompeten (Capable)** (`capable_threshold`, default: Level `≥ 3`).
+     - **Standar Trainer / Expert** (`trainer_threshold`, default: Level `4`).
+   - **Sinkronisasi Google Form / Spreadsheet:**
+     - Tarik & sinkronkan nilai langsung dari URL CSV Google Sheet melalui halaman Pengaturan atau CLI:
+       ```bash
+       php artisan gform:sync {url?}
+       ```
+     - Menyimpan nilai per `fleet_type`, menandai sel kosong/tidak diisi sebagai **Exempt (`X`)**, dan otomatis mengisi `target_level` default (`2`) untuk data baru dari spreadsheet (sambil mempertahankan target yang sudah diatur manager).
+     - **Antrean Persetujuan Pegawai Baru:** Nopeg/NIK dari spreadsheet yang belum terdaftar di database akan masuk antrean persetujuan agar Admin dapat meninjau/memilih unit kerja sebelum mengimpor pegawai beserta nilainya.
+   - **Manajemen Akun:** Tambah, edit, dan hapus akun pengguna serta hak akses unit untuk role `manager`.
+
+8. **Import & Export:**
+   - Export Excel matriks kompetensi lengkap: `GET /api/export/matrix.xlsx`
+   - Preview & commit import Excel/CSV: `POST /api/import/preview` & `POST /api/import/commit` (template tersedia di `templates/import_template.csv`).
 
 ---
 
 ## 🧪 Pengujian & Kualitas Kode
 
-Jalankan test suite (Pest / PHPUnit):
+Jalankan test suite (PHPUnit):
 ```bash
 php artisan test
 ```
-*Hasil: 20 passed (26 assertions)*
+*Hasil terbaru: `34 passed (133 assertions)`.*
 
-Verifikasi audit keamanan:
+Verifikasi formatting Laravel Pint:
 ```bash
-composer audit
+php vendor/bin/pint --test
 ```
-*Hasil: No security vulnerability advisories found (Laravel 13.42.0).*
+*Hasil terbaru: `passed`.*
 
-Verifikasi formatting Pint:
-```bash
-./vendor/bin/pint --test
-```
-*Hasil: passed.*
-
-Build frontend:
+Build frontend produksi:
 ```bash
 npm run build
 ```
-*Hasil: 0 errors.*
+*Hasil terbaru: `vite build` sukses tanpa error.*

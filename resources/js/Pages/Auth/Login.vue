@@ -66,8 +66,8 @@ function submit() {
       <div class="w-full max-w-md mx-auto my-auto py-2">
         <!-- Logo GMF & Brand Header (Desktop) -->
         <div class="hidden lg:flex items-center gap-3 mb-6">
-          <div class="w-11 h-11 bg-white border border-gray-200 rounded-xl p-1.5 flex items-center justify-center shadow-sm flex-shrink-0">
-            <img src="/images/gmf-logo.png" alt="GMF AeroAsia" class="w-full h-full object-contain" />
+          <div class="w-11 h-11 rounded-full overflow-hidden flex items-center justify-center shadow-sm flex-shrink-0">
+            <img src="/images/cabinx.jpeg" alt="Cabin Line Services" class="w-full h-full object-contain" />
           </div>
           <div>
             <div class="text-[#1E3A5F] font-bold text-base leading-tight">Cabin Line Services</div>
