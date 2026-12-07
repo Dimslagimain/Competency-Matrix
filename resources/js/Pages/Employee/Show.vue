@@ -65,6 +65,14 @@ async function submitVerification() {
   }
 }
 
+function formatWhatsAppUrl(raw: string): string {
+  const digits = String(raw || '').replace(/[^0-9]/g, '')
+  if (!digits) return '#'
+  if (digits.startsWith('62')) return `https://wa.me/${digits}`
+  if (digits.startsWith('0')) return `https://wa.me/62${digits.slice(1)}`
+  return `https://wa.me/62${digits}`
+}
+
 function openVerifyForm() {
   verifyForm.value = {
     strengths: managerSummary.value?.strengths ?? '',
@@ -559,7 +567,7 @@ watch(selectedFleetType, () => {
                 <td class="py-2 px-4 font-medium text-gray-800">
                   <a
                     v-if="employee.whatsapp && employee.whatsapp !== '-'"
-                    :href="`https://wa.me/${String(employee.whatsapp).replace(/[^0-9]/g, '')}`"
+                    :href="formatWhatsAppUrl(employee.whatsapp)"
                     target="_blank"
                     rel="noopener noreferrer"
                     class="inline-flex items-center gap-1.5 text-emerald-700 hover:text-emerald-800 font-semibold hover:underline"
