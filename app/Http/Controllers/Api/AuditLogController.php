@@ -51,4 +51,31 @@ class AuditLogController extends Controller
 
         return response()->json($query->paginate(25));
     }
+
+    public function clear(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user->isAdmin() && ! $user->isHC() && ! $user->isManager()) {
+            return response()->json(['message' => 'Forbidden.'], 403);
+        }
+
+        $query = AssessmentHistory::query();
+
+        if ($user->isManager()) {
+            $unitIds = $user->unitAccess()->pluck('units.id')->toArray();
+            $query->whereHas('assessment.employee', fn ($q) => $q->whereIn('unit_id', $unitIds));
+        }
+
+        if ($request->filled('employee_id')) {
+            $empId = $request->integer('employee_id');
+            $query->whereHas('assessment', fn ($q) => $q->where('employee_id', $empId));
+        }
+
+        $deleted = $query->delete();
+
+        return response()->json([
+            'message' => "Berhasil membersihkan {$deleted} catatan log.",
+            'deleted_count' => $deleted,
+        ]);
+    }
 }

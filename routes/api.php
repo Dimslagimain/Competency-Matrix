@@ -49,6 +49,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
     // Audit Log
     Route::get('/audit-log', [AuditLogController::class, 'index']);
+    Route::delete('/audit-log', [AuditLogController::class, 'clear']);
 
     // Settings
     Route::get('/settings', [SettingController::class, 'index']);

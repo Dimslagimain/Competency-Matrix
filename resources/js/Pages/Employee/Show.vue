@@ -45,6 +45,31 @@ const isManagerOrAdmin = computed(() => {
   return role === 'manager' || role === 'admin'
 })
 
+const canClearHistory = computed(() => {
+  const role = props.auth_user?.role
+  return role === 'manager' || role === 'admin' || role === 'hc'
+})
+
+const clearingHistory = ref(false)
+
+async function clearEmployeeHistory() {
+  if (!confirm('Apakah Anda yakin ingin membersihkan riwayat perubahan kompetensi untuk pegawai ini?')) {
+    return
+  }
+  clearingHistory.value = true
+  try {
+    await axios.delete('/api/audit-log', {
+      params: { employee_id: props.employee_id },
+    })
+    history.value = []
+  } catch (err) {
+    console.error('Failed to clear employee history:', err)
+    alert('Gagal membersihkan riwayat perubahan.')
+  } finally {
+    clearingHistory.value = false
+  }
+}
+
 async function submitVerification() {
   verifyError.value = ''
   if (!verifyForm.value.strengths.trim() || !verifyForm.value.development_areas.trim() || !verifyForm.value.recommended_action.trim()) {
@@ -114,6 +139,9 @@ async function fetchEmployee(isInitial = false) {
     competencies.value = res.data.competencies || []
     rawRadarData.value = res.data.radar_data || []
     availableFleetTypes.value = res.data.available_fleet_types || []
+    if (!selectedFleetType.value && availableFleetTypes.value.length > 0) {
+      selectedFleetType.value = availableFleetTypes.value[0]
+    }
     // Manager verification state from API
     const emp = res.data.employee
     managerSummary.value = emp.manager_summary ?? null
@@ -672,15 +700,6 @@ watch(selectedFleetType, () => {
       <div v-if="availableFleetTypes.length > 0" class="bg-white px-5 py-3 rounded-xl border border-gray-200 shadow-sm flex items-center gap-3 flex-wrap">
         <span class="text-xs font-bold text-gray-600 uppercase">Lihat Kompetensi per Fleet Type:</span>
         <button
-          @click="selectedFleetType = ''"
-          :class="[
-            'px-3 py-1 rounded-md text-xs font-semibold transition',
-            selectedFleetType === '' ? 'bg-[#1E3A5F] text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-          ]"
-        >
-          Semua Fleet
-        </button>
-        <button
           v-for="ft in availableFleetTypes"
           :key="ft"
           @click="selectedFleetType = ft"
@@ -706,9 +725,6 @@ watch(selectedFleetType, () => {
                 <h3 class="text-sm font-bold text-[#1E3A5F]">Grafik Analisis Kompetensi Crew</h3>
                 <span v-if="selectedFleetType" class="text-xs font-bold text-[#0284C7] bg-sky-50 px-2 py-0.5 rounded border border-sky-200">
                   {{ selectedFleetType }}
-                </span>
-                <span class="text-[10px] font-bold bg-blue-50 text-[#1E3A5F] px-2 py-0.5 rounded-full border border-blue-200">
-                  {{ selectedFleetType ? competencies.filter(c => c.current_level !== null).length : competencies.length }} Skill
                 </span>
               </div>
               <p class="text-[11px] text-gray-500 mt-0.5">
@@ -819,9 +835,6 @@ watch(selectedFleetType, () => {
             <div>
               <div class="flex items-center gap-2">
                 <h3 class="text-sm font-bold text-[#1E3A5F]">Kompetensi yang Dinilai (Matriks Teknis Crew)</h3>
-                <span v-if="selectedFleetType" class="text-xs font-bold text-white bg-[#0284C7] px-2 py-0.5 rounded-md shadow-xs">
-                  {{ selectedFleetType }}
-                </span>
               </div>
               <p class="text-[11px] text-gray-500 mt-0.5">
                 {{ selectedFleetType ? `Menampilkan penilaian mandiri teknis crew untuk armada ${selectedFleetType}` : 'Seluruh kompetensi kerja teknis per seksi kabin dan sub-task' }}
@@ -836,7 +849,6 @@ watch(selectedFleetType, () => {
                 class="text-xs border border-gray-300 rounded-lg px-2.5 py-1 focus:ring-1 focus:ring-[#1E3A5F] outline-none font-semibold text-[#1E3A5F] bg-blue-50/60"
                 title="Saring matriks teknis berdasarkan Fleet Type"
               >
-                <option value="">Semua Fleet</option>
                 <option v-for="ft in availableFleetTypes" :key="ft" :value="ft">
                   Fleet: {{ ft }}
                 </option>
@@ -1109,7 +1121,21 @@ watch(selectedFleetType, () => {
       <!-- 5. RIWAYAT PERUBAHAN KOMPETENSI (AUDIT TRAIL)                   -->
       <!-- ============================================================== -->
       <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
-        <h3 class="text-sm font-bold text-[#1E3A5F] mb-3">Riwayat Perubahan Kompetensi</h3>
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h3 class="text-sm font-bold text-[#1E3A5F]">Riwayat Perubahan Kompetensi</h3>
+          <button
+            v-if="canClearHistory && history.length > 0"
+            @click="clearEmployeeHistory"
+            :disabled="clearingHistory"
+            title="Bersihkan riwayat perubahan pegawai ini"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition disabled:opacity-50"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+            <span>{{ clearingHistory ? 'Membersihkan...' : 'Bersihkan Log' }}</span>
+          </button>
+        </div>
         <div class="space-y-2.5">
           <div
             v-for="h in history"
