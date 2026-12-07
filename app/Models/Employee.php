@@ -11,10 +11,29 @@ class Employee extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['nik', 'name', 'job_role', 'fleet_type', 'unit_id', 'status', 'manager_summary', 'verified_at', 'verified_by'];
+    protected $fillable = [
+        'nik',
+        'name',
+        'job_role',
+        'fleet_type',
+        'unit_id',
+        'manager_name',
+        'whatsapp',
+        'current_license',
+        'target_license',
+        'assessment_date',
+        'career_interest',
+        'remarks',
+        'section_notes',
+        'status',
+        'manager_summary',
+        'verified_at',
+        'verified_by',
+    ];
 
     protected $casts = [
         'manager_summary' => 'array',
+        'section_notes' => 'array',
         'verified_at' => 'datetime',
     ];
 

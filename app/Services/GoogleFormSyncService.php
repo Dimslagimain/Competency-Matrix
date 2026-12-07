@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Log;
 
 class GoogleFormSyncService
 {
-    public const DEFAULT_SHEET_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQeN6MRwZCJOOZJcmXRrI09FNCZ1f4e9_nRjA2dgfw5f3ohOFNJTFsEZxF0xQcBReVVlZO3ABdNCTuK/pub?output=csv';
+    public const DEFAULT_SHEET_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTa8HaVbXd1WeVQT22ca6zrZ-T2LQTj9ddYGdFqPuQNmCNt1yN27QYPGnGkjr3hwNHHwtfAkbu_cCO6/pub?output=csv';
 
     /**
      * Normalize Google Sheet URL to direct CSV export format.
@@ -107,21 +107,46 @@ class GoogleFormSyncService
         $fleetTypeCol = null;
         $positionCol = null;
         $unitCol = null;
+        $managerCol = null;
+        $assessmentDateCol = null;
+        $currentLicenseCol = null;
+        $targetLicenseCol = null;
+        $careerInterestCol = null;
+        $remarksCol = null;
+        $whatsappCol = null;
+        $sectionNoteCols = [];
 
         foreach ($headerRow as $idx => $colName) {
-            $c = strtolower(trim($colName));
+            $cleanName = trim((string) $colName);
+            $c = strtolower($cleanName);
             if ($empIdCol === null && (str_contains($c, 'employee id') || str_contains($c, 'nopeg') || str_contains($c, 'nik'))) {
                 $empIdCol = $idx;
             } elseif ($empNameCol === null && (str_contains($c, 'employee name') || str_contains($c, 'nama pegawai') || $c === 'nama')) {
                 $empNameCol = $idx;
             } elseif ($timestampCol === null && str_contains($c, 'timestamp')) {
                 $timestampCol = $idx;
-            } elseif ($fleetTypeCol === null && (str_contains($c, 'fleet type') || $c === 'fleet_type' || $c === 'fleet')) {
+            } elseif ($fleetTypeCol === null && (str_contains($c, 'fleet type') || str_contains($c, 'aircraft type') || str_contains($c, 'primary fleet') || $c === 'fleet_type' || $c === 'fleet')) {
                 $fleetTypeCol = $idx;
-            } elseif ($positionCol === null && (str_contains($c, 'position') || str_contains($c, 'jabatan') || str_contains($c, 'role'))) {
+            } elseif ($positionCol === null && (str_contains($c, 'position') || str_contains($c, 'job title') || str_contains($c, 'jabatan') || $c === 'role')) {
                 $positionCol = $idx;
-            } elseif ($unitCol === null && (str_contains($c, 'unit') || str_contains($c, 'departemen') || str_contains($c, 'department'))) {
+            } elseif ($unitCol === null && (str_contains($c, 'unit') || str_contains($c, 'workgroup') || str_contains($c, 'departemen') || str_contains($c, 'department'))) {
                 $unitCol = $idx;
+            } elseif ($managerCol === null && (str_contains($c, 'manager') || str_contains($c, 'assessor'))) {
+                $managerCol = $idx;
+            } elseif ($assessmentDateCol === null && str_contains($c, 'assessment date')) {
+                $assessmentDateCol = $idx;
+            } elseif ($currentLicenseCol === null && (str_contains($c, 'current authorization') || str_contains($c, 'current license'))) {
+                $currentLicenseCol = $idx;
+            } elseif ($targetLicenseCol === null && (str_contains($c, 'target development') || str_contains($c, 'target license'))) {
+                $targetLicenseCol = $idx;
+            } elseif ($careerInterestCol === null && str_contains($c, 'career interest')) {
+                $careerInterestCol = $idx;
+            } elseif ($remarksCol === null && str_contains($c, 'remarks')) {
+                $remarksCol = $idx;
+            } elseif ($whatsappCol === null && (str_contains($c, 'whatsapp') || str_contains($c, 'telepon') || str_contains($c, 'phone'))) {
+                $whatsappCol = $idx;
+            } elseif (preg_match('/^catatan\s*\/\s*bukti\s*[–—-]\s*(.+)$/iu', $cleanName, $noteMatch)) {
+                $sectionNoteCols[$idx] = trim($noteMatch[1]);
             }
         }
 
@@ -149,6 +174,8 @@ class GoogleFormSyncService
 
         $colToSkillMap = [];
         $unmappedHeaders = [];
+        $nextSortOrder = (int) (Skill::max('sort_order') ?? 0) + 1;
+        $nextCodeNum = (int) Skill::count() + 1;
 
         // Special aliases for knowledge area
         $knowledgeMap = [
@@ -162,9 +189,15 @@ class GoogleFormSyncService
             'eo/ei' => 'eo / ei manual & procedure',
         ];
 
+        $metadataCols = array_filter([
+            $empIdCol, $empNameCol, $timestampCol, $fleetTypeCol, $positionCol,
+            $unitCol, $managerCol, $assessmentDateCol, $currentLicenseCol,
+            $targetLicenseCol, $careerInterestCol, $remarksCol, $whatsappCol,
+        ], fn ($v) => $v !== null);
+
         foreach ($headerRow as $idx => $header) {
             $header = trim($header);
-            if ($idx === $empIdCol || $idx === $empNameCol || $idx === $timestampCol) {
+            if (in_array($idx, $metadataCols, true) || isset($sectionNoteCols[$idx])) {
                 continue;
             }
 
@@ -174,38 +207,65 @@ class GoogleFormSyncService
                 continue;
             }
 
-            if (preg_match('/^(.*?)\s*-\s*(.*?)\s*\[(.*?)\]$/', $header, $matches)) {
-                $sec = strtolower(trim($matches[1]));
-                $dim = strtolower(trim($matches[2]));
-                $comp = strtolower(trim($matches[3]));
+            if (preg_match('/^(.*?)\s*[–—-]\s*(.*?)\s*\[(.*?)\]$/u', $header, $matches)) {
+                $rawSec = trim($matches[1]);
+                $rawDim = trim($matches[2]);
+                $rawComp = trim($matches[3]);
+
+                $normSec = $this->normalizeSectionName($rawSec);
+                $normDim = $this->normalizeDimensionName($rawDim, $normSec);
+
+                $sec = strtolower($normSec);
+                $dim = strtolower($normDim);
+                $comp = strtolower($rawComp);
 
                 $skill = null;
 
                 // Check knowledge area first
-                if (str_contains($sec, 'knowledge') && isset($knowledgeMap[$comp])) {
+                if ($sec === 'knowledge' && isset($knowledgeMap[$comp])) {
                     $targetName = $knowledgeMap[$comp];
                     $skill = $skillsByName[$targetName] ?? null;
                 }
 
                 if (! $skill) {
-                    $normDim = $dim;
-                    $compositeKey = "{$sec}|||{$normDim}|||{$comp}";
-                    $candName = strtolower("{$comp} ({$normDim})");
+                    $compositeKey = "{$sec}|||{$dim}|||{$comp}";
+                    $candName = strtolower("{$comp} ({$dim})");
 
                     // Priority 1: Exact match by Section + Dimension + Component
-                    // Prevents cross-section collisions (e.g. Lighting vs Lavatory sharing Ceiling Light)
                     if (isset($skillsBySecDimComp[$compositeKey])) {
                         $skill = $skillsBySecDimComp[$compositeKey];
                     } elseif (isset($skillsByName[$candName])) {
                         $skill = $skillsByName[$candName];
+                    } elseif (isset($skillsByName[$comp])) {
+                        $skill = $skillsByName[$comp];
                     }
                 }
 
-                if ($skill) {
-                    $colToSkillMap[$idx] = $skill->id;
-                } else {
-                    $unmappedHeaders[] = $header;
+                // Auto-create skill if it doesn't exist yet so new sheet structures work out-of-the-box
+                if (! $skill) {
+                    $skillName = $normSec === 'Knowledge' ? $rawComp : "{$rawComp} ({$normDim})";
+                    $code = 'CM-'.str_pad((string) $nextCodeNum++, 3, '0', STR_PAD_LEFT);
+                    while (Skill::where('code', $code)->exists()) {
+                        $code = 'CM-'.str_pad((string) $nextCodeNum++, 3, '0', STR_PAD_LEFT);
+                    }
+
+                    $skill = Skill::create([
+                        'code' => $code,
+                        'name' => $skillName,
+                        'description' => $header,
+                        'category' => $normSec,
+                        'section' => $normSec,
+                        'task_dimension' => $normDim,
+                        'unit_id' => null,
+                        'sort_order' => $nextSortOrder++,
+                        'is_active' => true,
+                    ]);
+
+                    $skillsByName[strtolower(trim($skill->name))] = $skill;
+                    $skillsBySecDimComp["{$sec}|||{$dim}|||{$comp}"] = $skill;
                 }
+
+                $colToSkillMap[$idx] = $skill->id;
             }
         }
 
@@ -281,6 +341,100 @@ class GoogleFormSyncService
             $matchedCount++;
             $empUpdatedSkills = 0;
 
+            // Update employee metadata (position, unit, manager, fleet type, license, whatsapp, notes)
+            $empDirty = false;
+
+            if ($positionCol !== null && isset($row[$positionCol])) {
+                $rawPos = trim($row[$positionCol]);
+                if ($rawPos !== '' && $rawPos !== '-' && $employee->job_role !== $rawPos) {
+                    $employee->job_role = $rawPos;
+                    $empDirty = true;
+                }
+            }
+
+            if ($unitCol !== null && isset($row[$unitCol])) {
+                $rawUnit = trim($row[$unitCol]);
+                $matchedUnitId = $this->suggestUnitId($rawUnit, false);
+                if ($matchedUnitId !== null && $employee->unit_id !== $matchedUnitId) {
+                    $employee->unit_id = $matchedUnitId;
+                    $empDirty = true;
+                }
+            }
+
+            if ($managerCol !== null && isset($row[$managerCol])) {
+                $rawManager = trim($row[$managerCol]);
+                if ($rawManager !== '' && $rawManager !== '-' && $employee->manager_name !== $rawManager) {
+                    $employee->manager_name = $rawManager;
+                    $empDirty = true;
+                }
+            }
+
+            if ($whatsappCol !== null && isset($row[$whatsappCol])) {
+                $rawWa = trim($row[$whatsappCol]);
+                if ($rawWa !== '' && $employee->whatsapp !== $rawWa) {
+                    $employee->whatsapp = $rawWa;
+                    $empDirty = true;
+                }
+            }
+
+            if ($currentLicenseCol !== null && isset($row[$currentLicenseCol])) {
+                $rawCurrLic = trim($row[$currentLicenseCol]);
+                if ($rawCurrLic !== '' && $employee->current_license !== $rawCurrLic) {
+                    $employee->current_license = $rawCurrLic;
+                    $empDirty = true;
+                }
+            }
+
+            if ($targetLicenseCol !== null && isset($row[$targetLicenseCol])) {
+                $rawTargLic = trim($row[$targetLicenseCol]);
+                if ($rawTargLic !== '' && $employee->target_license !== $rawTargLic) {
+                    $employee->target_license = $rawTargLic;
+                    $empDirty = true;
+                }
+            }
+
+            if ($assessmentDateCol !== null && isset($row[$assessmentDateCol])) {
+                $rawDate = trim($row[$assessmentDateCol]);
+                if ($rawDate !== '' && $employee->assessment_date !== $rawDate) {
+                    $employee->assessment_date = $rawDate;
+                    $empDirty = true;
+                }
+            }
+
+            if ($careerInterestCol !== null && isset($row[$careerInterestCol])) {
+                $rawCareer = trim($row[$careerInterestCol]);
+                if ($rawCareer !== '' && $employee->career_interest !== $rawCareer) {
+                    $employee->career_interest = $rawCareer;
+                    $empDirty = true;
+                }
+            }
+
+            if ($remarksCol !== null && isset($row[$remarksCol])) {
+                $rawRemarks = trim($row[$remarksCol]);
+                if ($rawRemarks !== '' && $employee->remarks !== $rawRemarks) {
+                    $employee->remarks = $rawRemarks;
+                    $empDirty = true;
+                }
+            }
+
+            if (! empty($sectionNoteCols)) {
+                $notes = is_array($employee->section_notes) ? $employee->section_notes : [];
+                $notesChanged = false;
+                foreach ($sectionNoteCols as $nColIdx => $secLabel) {
+                    $val = isset($row[$nColIdx]) ? trim($row[$nColIdx]) : '';
+                    if ($val !== '' && $val !== '-') {
+                        if (($notes[$secLabel] ?? null) !== $val) {
+                            $notes[$secLabel] = $val;
+                            $notesChanged = true;
+                        }
+                    }
+                }
+                if ($notesChanged) {
+                    $employee->section_notes = $notes;
+                    $empDirty = true;
+                }
+            }
+
             // Update fleet_type if provided in Google Sheet
             if ($fleetTypeCol !== null && isset($row[$fleetTypeCol])) {
                 $rawFleetType = trim($row[$fleetTypeCol]);
@@ -289,20 +443,22 @@ class GoogleFormSyncService
                     $existingFleets = array_values(array_filter(array_map('trim', preg_split('/[,;\/]+/', (string) ($employee->fleet_type ?? '')))));
                     $existingLower = array_map('strtolower', $existingFleets);
 
-                    $changedFleet = false;
                     foreach ($incomingFleets as $ft) {
                         if (! in_array(strtolower($ft), $existingLower, true)) {
                             $existingFleets[] = $ft;
                             $existingLower[] = strtolower($ft);
-                            $changedFleet = true;
+                            $empDirty = true;
                         }
                     }
 
-                    if ($changedFleet) {
+                    if ($empDirty) {
                         $employee->fleet_type = implode(', ', $existingFleets);
-                        $employee->save();
                     }
                 }
+            }
+
+            if ($empDirty) {
+                $employee->save();
             }
 
             // Determine the fleet type for this row's assessments
@@ -421,10 +577,10 @@ class GoogleFormSyncService
     /**
      * Suggest an existing Unit ID based on raw string from Google Sheet.
      */
-    public function suggestUnitId(?string $unitStr): ?int
+    public function suggestUnitId(?string $unitStr, bool $fallbackToFirst = true): ?int
     {
         if (! $unitStr) {
-            return Unit::first()?->id;
+            return $fallbackToFirst ? Unit::first()?->id : null;
         }
 
         $clean = strtoupper(trim($unitStr));
@@ -444,7 +600,7 @@ class GoogleFormSyncService
             }
         }
 
-        return Unit::first()?->id;
+        return $fallbackToFirst ? Unit::first()?->id : null;
     }
 
     /**
@@ -504,5 +660,31 @@ class GoogleFormSyncService
         $t = strtoupper(trim($token));
 
         return (string) preg_replace('/^B(?=\d)/', '', $t);
+    }
+
+    private function normalizeSectionName(string $rawSection): string
+    {
+        $clean = trim($rawSection);
+        if (strtolower($clean) === 'knowledge area' || strtolower($clean) === 'knowledge') {
+            return 'Knowledge';
+        }
+
+        return $clean;
+    }
+
+    private function normalizeDimensionName(string $rawDim, string $normSection): string
+    {
+        $clean = trim($rawDim);
+        if ($normSection === 'Knowledge') {
+            return 'Knowledge';
+        }
+
+        if (str_contains(strtolower($clean), 'tingkat kompetensi')) {
+            return 'Perform';
+        }
+
+        $stripped = trim((string) preg_replace('/\s*\([^)]*\)\s*$/u', '', $clean));
+
+        return $stripped !== '' ? $stripped : $clean;
     }
 }

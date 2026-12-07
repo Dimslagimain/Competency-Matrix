@@ -118,6 +118,8 @@ class SkillController extends Controller
             'unit_id' => 'nullable|exists:units,id',
             'sort_order' => 'integer|min:0',
             'is_active' => 'boolean',
+        ], [
+            'code.unique' => 'Kode Skill ":input" sudah digunakan oleh kompetensi lain. Silakan gunakan kode yang berbeda.',
         ]);
 
         $skill = Skill::create($validated);
@@ -141,6 +143,8 @@ class SkillController extends Controller
             'unit_id' => 'nullable|exists:units,id',
             'sort_order' => 'sometimes|integer|min:0',
             'is_active' => 'sometimes|boolean',
+        ], [
+            'code.unique' => 'Kode Skill ":input" sudah digunakan oleh kompetensi lain. Silakan gunakan kode yang berbeda.',
         ]);
 
         $skill->update($validated);

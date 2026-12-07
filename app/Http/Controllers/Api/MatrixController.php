@@ -352,12 +352,14 @@ class MatrixController extends Controller
                         'updated_at' => now(),
                     ]);
                 } else {
+                    $isExempt = (bool) ($row['is_exempt'] ?? false);
+                    $defaultTarget = $isExempt ? null : AppSettings::defaultTargetLevel();
                     $new = Assessment::create([
                         'employee_id' => $row['employee_id'],
                         'skill_id' => $row['skill_id'],
                         'current_level' => $row['current_level'] ?? null,
-                        'target_level' => $row['target_level'] ?? null,
-                        'is_exempt' => $row['is_exempt'] ?? false,
+                        'target_level' => $row['target_level'] ?? $defaultTarget,
+                        'is_exempt' => $isExempt,
                         'note' => $row['note'] ?? null,
                         'updated_by' => $user->id,
                         'updated_at' => now(),

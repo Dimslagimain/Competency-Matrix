@@ -186,7 +186,7 @@ const cabinMatrixRows = computed(() => {
   competencies.value.forEach((c) => {
     if (c.section === 'Knowledge' || c.category === 'Knowledge') return
 
-    const compName = c.skill_name.replace(/\s*\((Inspection|Replacement|Repair|Troubleshooting|Perform)\)\s*$/i, '').trim()
+    const compName = c.skill_name.replace(/\s*\([^)]*\)\s*$/i, '').trim()
     const sec = c.section || c.category || 'General'
 
     if (selectedMatrixSection.value && sec !== selectedMatrixSection.value) return
@@ -212,14 +212,34 @@ const cabinMatrixRows = computed(() => {
 
 const dimensionLabels: Record<string, string> = {
   Inspection: 'INSP',
-  Perform: 'PERF',
-  Replacement: 'REPL',
+  'Functional Test': 'FUNC',
+  Adjustment: 'ADJ',
   Repair: 'REPR',
+  'Removal & Installation': 'R&I',
+  Replacement: 'REPL',
+  Servicing: 'SERV',
   Troubleshooting: 'TRBL',
+  'Inventory / Record Check': 'INV',
+  'Software Reload': 'SW',
+  'Quality / Operational Check': 'QUAL',
+  Perform: 'PERF',
 }
 
 const activeTableDimensions = computed(() => {
-  const allOrder = ['Inspection', 'Perform', 'Replacement', 'Repair', 'Troubleshooting']
+  const allOrder = [
+    'Inspection',
+    'Functional Test',
+    'Adjustment',
+    'Repair',
+    'Removal & Installation',
+    'Replacement',
+    'Servicing',
+    'Troubleshooting',
+    'Inventory / Record Check',
+    'Software Reload',
+    'Quality / Operational Check',
+    'Perform',
+  ]
   const presentDims = new Set<string>()
 
   cabinMatrixRows.value.forEach((row) => {
@@ -513,7 +533,7 @@ watch(selectedFleetType, () => {
                   </span>
                 </td>
               </tr>
-              <tr>
+              <tr class="border-b border-gray-200">
                 <td class="w-36 sm:w-44 py-2 px-4 font-semibold text-gray-700 bg-gray-50/70 border-r border-gray-200">
                   Fleet Type
                 </td>
@@ -530,6 +550,45 @@ watch(selectedFleetType, () => {
                     </div>
                   </template>
                   <span v-else class="text-gray-400 italic">Belum diatur</span>
+                </td>
+              </tr>
+              <tr class="border-b border-gray-200">
+                <td class="w-36 sm:w-44 py-2 px-4 font-semibold text-gray-700 bg-gray-50/70 border-r border-gray-200">
+                  No. WhatsApp
+                </td>
+                <td class="py-2 px-4 font-medium text-gray-800">
+                  <a
+                    v-if="employee.whatsapp && employee.whatsapp !== '-'"
+                    :href="`https://wa.me/${String(employee.whatsapp).replace(/[^0-9]/g, '')}`"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center gap-1.5 text-emerald-700 hover:text-emerald-800 font-semibold hover:underline"
+                  >
+                    <span>{{ employee.whatsapp }}</span>
+                  </a>
+                  <span v-else class="text-gray-400 italic">Belum diisi</span>
+                </td>
+              </tr>
+              <tr class="border-b border-gray-200">
+                <td class="w-36 sm:w-44 py-2 px-4 font-semibold text-gray-700 bg-gray-50/70 border-r border-gray-200">
+                  Current License
+                </td>
+                <td class="py-2 px-4 font-medium text-gray-800">
+                  <span v-if="employee.current_license && employee.current_license !== '-'" class="inline-flex items-center px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-semibold">
+                    {{ employee.current_license }}
+                  </span>
+                  <span v-else class="text-gray-500">{{ employee.current_license || '-' }}</span>
+                </td>
+              </tr>
+              <tr>
+                <td class="w-36 sm:w-44 py-2 px-4 font-semibold text-gray-700 bg-gray-50/70 border-r border-gray-200">
+                  Target License
+                </td>
+                <td class="py-2 px-4 font-medium text-gray-800">
+                  <span v-if="employee.target_license && employee.target_license !== '-'" class="inline-flex items-center px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold">
+                    {{ employee.target_license }}
+                  </span>
+                  <span v-else class="text-gray-500">{{ employee.target_license || '-' }}</span>
                 </td>
               </tr>
             </tbody>
@@ -558,6 +617,45 @@ watch(selectedFleetType, () => {
           <div class="flex items-center justify-between text-xs text-gray-600 px-1 font-semibold">
             <span>Kompeten (L≥{{ capableThreshold }}):</span>
             <span class="font-bold text-[#1E3A5F]">{{ summary?.count_capable }} / {{ summary?.required_capable }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Catatan / Bukti, License & Remarks Card -->
+      <div
+        v-if="(employee.section_notes && Object.keys(employee.section_notes).length > 0) || employee.career_interest || employee.remarks"
+        class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden"
+      >
+        <div class="bg-[#DCE6F1]/70 px-5 py-2.5 border-b border-gray-200 flex items-center justify-between">
+          <h3 class="text-sm font-bold text-[#1E3A5F]">Catatan / Bukti &amp; Informasi Tambahan Crew</h3>
+          <span v-if="employee.assessment_date" class="text-[11px] font-medium text-gray-600">
+            Assessment Date: {{ employee.assessment_date }}
+          </span>
+        </div>
+        <div class="p-4 space-y-3 text-xs">
+          <div v-if="employee.career_interest || employee.remarks" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div v-if="employee.career_interest" class="bg-blue-50/60 border border-blue-100 rounded-lg p-3">
+              <div class="font-bold text-[#1E3A5F] uppercase text-[10px] mb-1">Employee Career Interest / Desired Category</div>
+              <div class="text-gray-800">{{ employee.career_interest }}</div>
+            </div>
+            <div v-if="employee.remarks" class="bg-gray-50 border border-gray-200 rounded-lg p-3">
+              <div class="font-bold text-gray-700 uppercase text-[10px] mb-1">Employee Remarks</div>
+              <div class="text-gray-800">{{ employee.remarks }}</div>
+            </div>
+          </div>
+
+          <div v-if="employee.section_notes && Object.keys(employee.section_notes).length > 0">
+            <div class="font-bold text-gray-600 uppercase text-[10px] mb-2">Catatan / Bukti per Seksi</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              <div
+                v-for="(noteVal, secKey) in employee.section_notes"
+                :key="secKey"
+                class="bg-gray-50/80 border border-gray-200 rounded-lg px-3 py-2"
+              >
+                <span class="block text-[10px] font-bold text-[#1E3A5F] uppercase">{{ secKey }}</span>
+                <span class="text-gray-800 font-medium break-words">{{ noteVal }}</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>

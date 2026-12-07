@@ -19,7 +19,7 @@ const message = ref('')
 const errorMsg = ref('')
 
 // ─── GOOGLE FORM SYNC ────────────────────────────────────────────────────────
-const gformUrl = ref('https://docs.google.com/spreadsheets/d/e/2PACX-1vQeN6MRwZCJOOZJcmXRrI09FNCZ1f4e9_nRjA2dgfw5f3ohOFNJTFsEZxF0xQcBReVVlZO3ABdNCTuK/pub?output=csv')
+const gformUrl = ref('https://docs.google.com/spreadsheets/d/e/2PACX-1vTa8HaVbXd1WeVQT22ca6zrZ-T2LQTj9ddYGdFqPuQNmCNt1yN27QYPGnGkjr3hwNHHwtfAkbu_cCO6/pub?output=csv')
 const gformSyncing = ref(false)
 const gformSuccessMsg = ref('')
 const gformErrorMsg = ref('')
@@ -352,7 +352,7 @@ onMounted(fetchUsers)
             <div>
               <label class="block text-xs font-semibold text-gray-700 mb-1">
                 Standar Target Crew (Manager)
-                <span class="font-normal text-gray-500 ml-1">— Default target saat impor spreadsheet</span>
+                <span class="font-normal text-gray-500 ml-1">— Default target saat impor spreadsheet &amp; tambah crew baru</span>
               </label>
               <select
                 v-model.number="formSettings.default_target_level"

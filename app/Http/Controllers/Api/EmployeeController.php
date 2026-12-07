@@ -12,6 +12,7 @@ use App\Services\ScoringService;
 use App\Support\AppSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class EmployeeController extends Controller
 {
@@ -201,8 +202,8 @@ class EmployeeController extends Controller
 
         return response()->json([
             'employee' => $employee->load('verifiedBy'),
-            'manager_name' => $manager?->name ?? ('Manager '.($employee->unit?->name ?? 'Unit')),
-            'assessment_date' => now()->format('d F Y'),
+            'manager_name' => $employee->manager_name ?: ($manager?->name ?? ('Manager '.($employee->unit?->name ?? 'Unit'))),
+            'assessment_date' => $employee->assessment_date ?: now()->format('d F Y'),
             'summary' => $summary,
             'radar_data' => $radarData,
             'gaps' => $gaps,
@@ -243,7 +244,8 @@ class EmployeeController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        if (! $request->user()->isAdmin() && ! $request->user()->isHC()) {
+        $user = $request->user();
+        if (! $user->isAdmin() && ! $user->isHC() && ! $user->isManager()) {
             return response()->json(['message' => 'Forbidden.'], 403);
         }
 
@@ -255,7 +257,39 @@ class EmployeeController extends Controller
             'status' => 'in:active,inactive',
         ]);
 
-        $employee = Employee::create($validated);
+        if ($user->isManager() && ! $user->hasUnitAccess((int) $validated['unit_id'])) {
+            return response()->json(['message' => 'Forbidden.'], 403);
+        }
+
+        $employee = DB::transaction(function () use ($validated, $user) {
+            $employee = Employee::create($validated);
+
+            $defaultTarget = AppSettings::defaultTargetLevel();
+            $skillIds = Skill::active()
+                ->where(function ($q) use ($employee) {
+                    $q->where('unit_id', $employee->unit_id)
+                        ->orWhereNull('unit_id');
+                })
+                ->pluck('id');
+
+            if ($skillIds->isNotEmpty()) {
+                $now = now();
+                $rows = $skillIds->map(fn ($skillId) => [
+                    'employee_id' => $employee->id,
+                    'skill_id' => $skillId,
+                    'fleet_type' => null,
+                    'current_level' => null,
+                    'target_level' => $defaultTarget,
+                    'is_exempt' => false,
+                    'updated_by' => $user->id,
+                    'updated_at' => $now,
+                ])->all();
+
+                Assessment::insert($rows);
+            }
+
+            return $employee;
+        });
 
         return response()->json($employee, 201);
     }
