@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import AppLayout from '@/Components/AppLayout.vue'
 import axios from 'axios'
 import * as echarts from 'echarts'
@@ -28,18 +28,22 @@ let histogramChart: echarts.ECharts | null = null
 
 async function fetchSkill() {
   loading.value = true
+  let distribution: Record<number, number> | null = null
   try {
     const res = await axios.get(`/api/skills/${props.skill_id}`)
     skill.value = res.data.skill
     capableStaff.value = res.data.capable_staff
     gapStaff.value = res.data.gap_staff
     trainers.value = res.data.trainers
-
-    renderHistogram(res.data.distribution)
+    distribution = res.data.distribution
   } catch (err) {
     console.error('Failed to load skill:', err)
   } finally {
     loading.value = false
+    if (distribution) {
+      await nextTick()
+      renderHistogram(distribution)
+    }
   }
 }
 
@@ -53,7 +57,7 @@ function renderHistogram(dist: Record<number, number>) {
     grid: { left: '3%', right: '4%', bottom: '10%', top: '15%', containLabel: true },
     xAxis: {
       type: 'category',
-      data: ['Level 1\nBelum Capable', 'Level 2\nIn Training', 'Level 3\nCapable', 'Level 4\nExpert'],
+      data: ['Level 1\nBasic', 'Level 2\nIndependent', 'Level 3\nAdvanced', 'Level 4\nExpert'],
       axisLabel: { fontSize: 11 },
     },
     yAxis: { type: 'value', minInterval: 1, name: 'Jumlah Pegawai' },
