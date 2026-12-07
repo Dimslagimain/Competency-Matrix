@@ -25,13 +25,31 @@ class DashboardController extends Controller
             return response()->json(['message' => 'Forbidden.'], 403);
         }
 
+        $fleetTypeFilter = $request->filled('fleet_type')
+            ? $request->string('fleet_type')->toString()
+            : null;
+        $normalizedFleet = $fleetTypeFilter ? $this->normalizeFleetToken($fleetTypeFilter) : null;
+
         // Active employees in this unit
         $employees = Employee::with([
-            'assessments' => fn ($q) => $q->with('skill')->orderByRaw('CASE WHEN fleet_type IS NULL THEN 0 ELSE 1 END'),
+            'assessments' => function ($q) use ($normalizedFleet) {
+                $q->with('skill');
+                if ($normalizedFleet) {
+                    $q->where(function ($sub) use ($normalizedFleet) {
+                        $sub->where('fleet_type', $normalizedFleet)
+                            ->orWhereNull('fleet_type');
+                    });
+                }
+                $q->orderByRaw('CASE WHEN fleet_type IS NULL THEN 0 ELSE 1 END');
+            },
         ])
             ->where('unit_id', $unit->id)
             ->active()
             ->get();
+
+        if ($fleetTypeFilter) {
+            $employees = $employees->filter(fn ($e) => $this->matchesFleetType($e->fleet_type, $fleetTypeFilter))->values();
+        }
 
         // Active skills for this unit
         $skills = Skill::where(fn ($q) => $q->where('unit_id', $unit->id)->orWhereNull('unit_id'))
@@ -108,5 +126,30 @@ class DashboardController extends Controller
             'top_gaps' => $topGaps,
             'broad_threshold' => 75,
         ]);
+    }
+
+    private function matchesFleetType(?string $employeeFleetType, string $filterFleetType): bool
+    {
+        if (! $employeeFleetType) {
+            return false;
+        }
+
+        $normFilter = $this->normalizeFleetToken($filterFleetType);
+        $tokens = array_filter(array_map('trim', preg_split('/[,;\/]+/', $employeeFleetType)));
+
+        foreach ($tokens as $token) {
+            if ($this->normalizeFleetToken($token) === $normFilter) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function normalizeFleetToken(string $token): string
+    {
+        $t = strtoupper(trim($token));
+
+        return (string) preg_replace('/^B(?=\d)/', '', $t);
     }
 }

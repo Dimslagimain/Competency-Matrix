@@ -30,8 +30,8 @@ const selectedRole = ref<string>('')
 const selectedCategory = ref<string>('')
 const selectedSection = ref<string>('')
 const selectedDimension = ref<string>('')
-const selectedFleetType = ref<string>('')
-const FLEET_TYPE_OPTIONS = ['A330', 'A330 NEO', 'B737', 'B737 MAX', 'B777']
+const FLEET_TYPE_OPTIONS = ['A320', 'A320 NEO', 'A330-900', 'A330-300', 'B737-800', 'B737-MAX', 'B777-300ER']
+const selectedFleetType = ref<string>(FLEET_TYPE_OPTIONS[0])
 const onlyHasGap = ref<boolean>(false)
 const searchQuery = ref<string>('')
 
@@ -489,7 +489,6 @@ function onSearchInput() {
                 v-model="selectedFleetType"
                 class="px-3 py-1.5 bg-gray-50 border border-gray-300 rounded-lg text-xs font-semibold text-gray-800 focus:ring-2 focus:ring-[#1E3A5F] outline-none"
               >
-                <option value="">Semua Fleet Type</option>
                 <option v-for="ft in FLEET_TYPE_OPTIONS" :key="ft" :value="ft">
                   {{ ft }}
                 </option>

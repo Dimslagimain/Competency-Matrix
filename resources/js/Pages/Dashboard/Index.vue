@@ -13,7 +13,9 @@ interface Props {
 
 const props = defineProps<Props>()
 
+const FLEET_TYPE_OPTIONS = ['A320', 'A320 NEO', 'A330-900', 'A330-300', 'B737-800', 'B737-MAX', 'B777-300ER']
 const selectedUnitId = ref<number | null>(props.default_unit_id)
+const selectedFleetType = ref<string>(FLEET_TYPE_OPTIONS[0])
 const loading = ref(false)
 
 const stats = ref({
@@ -49,7 +51,10 @@ async function fetchDashboardData() {
 
   try {
     const res = await axios.get('/api/dashboard', {
-      params: { unit_id: selectedUnitId.value },
+      params: {
+        unit_id: selectedUnitId.value,
+        fleet_type: selectedFleetType.value,
+      },
     })
 
     const data = res.data
@@ -294,7 +299,7 @@ onUnmounted(() => {
   barChart?.dispose()
 })
 
-watch(selectedUnitId, () => {
+watch([selectedUnitId, selectedFleetType], () => {
   fetchDashboardData()
 })
 </script>
@@ -315,7 +320,18 @@ watch(selectedUnitId, () => {
           <div class="w-2.5 h-2.5 rounded-full bg-[#1E3A5F]"></div>
           <span class="text-xs font-bold uppercase tracking-wider text-gray-600">Unit / Tim Kerja:</span>
         </div>
-        <div class="flex items-center gap-2.5 w-full sm:w-auto">
+        <div class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+          <div class="flex items-center gap-1.5">
+            <span class="text-xs font-bold uppercase tracking-wider text-gray-500">Fleet Type:</span>
+            <select
+              v-model="selectedFleetType"
+              class="px-3 py-1.5 bg-blue-50/70 border border-blue-200 rounded-lg text-xs font-bold text-[#1E3A5F] focus:ring-2 focus:ring-[#1E3A5F] outline-none"
+            >
+              <option v-for="ft in FLEET_TYPE_OPTIONS" :key="ft" :value="ft">
+                {{ ft }}
+              </option>
+            </select>
+          </div>
           <select
             v-model="selectedUnitId"
             class="w-full sm:w-auto px-3.5 py-1.5 bg-gray-50 hover:bg-gray-100/80 border border-gray-300 rounded-lg text-xs font-bold text-[#1E3A5F] focus:ring-2 focus:ring-[#1E3A5F] outline-none shadow-2xs transition-all cursor-pointer min-w-[280px]"
