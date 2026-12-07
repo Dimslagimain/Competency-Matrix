@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import AppLayout from '@/Components/AppLayout.vue'
 import Pagination from '@/Components/Pagination.vue'
-import { router } from '@inertiajs/vue3'
-import { ref } from 'vue'
+import { router, usePage } from '@inertiajs/vue3'
+import { ref, computed } from 'vue'
 import axios from 'axios'
 
 interface UnitOption {
@@ -41,6 +41,9 @@ const props = defineProps<{
   units: UnitOption[]
   filters: { unit_id?: number; category?: string; search?: string }
 }>()
+
+const page = usePage()
+const isManager = computed(() => (page.props as any)?.auth?.user?.role === 'manager')
 
 const search = ref(props.filters.search ?? '')
 const selectedUnit = ref(props.filters.unit_id ? String(props.filters.unit_id) : '')
@@ -244,8 +247,8 @@ async function deleteSkill(skill: SkillItem) {
               <th class="px-4 py-3 text-left">Dimensi Tugas</th>
               <th class="px-4 py-3 text-left">Unit</th>
               <th class="px-4 py-3 text-center">Status</th>
-              <th class="px-4 py-3 text-center">Aksi Status</th>
-              <th class="px-4 py-3 text-center">Tindakan</th>
+              <th v-if="!isManager" class="px-4 py-3 text-center">Aksi Status</th>
+              <th v-if="!isManager" class="px-4 py-3 text-center">Tindakan</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-100">
@@ -256,9 +259,7 @@ async function deleteSkill(skill: SkillItem) {
             >
               <td class="px-4 py-3 font-mono font-bold text-gray-700 whitespace-nowrap">{{ sk.code }}</td>
               <td class="px-4 py-3 font-medium text-gray-900">
-                <a :href="`/skills/${sk.id}`" class="hover:text-[#1E3A5F] hover:underline">
-                  {{ sk.name }}
-                </a>
+                <span>{{ sk.name }}</span>
               </td>
               <td class="px-4 py-3 text-gray-600 text-xs">
                 {{ sk.section || sk.category || '—' }}
@@ -289,7 +290,7 @@ async function deleteSkill(skill: SkillItem) {
                   {{ sk.is_active ? 'Aktif' : 'Nonaktif' }}
                 </span>
               </td>
-              <td class="px-4 py-3 text-center">
+              <td v-if="!isManager" class="px-4 py-3 text-center">
                 <button
                   @click="toggleActive(sk)"
                   :disabled="togglingId === sk.id"
@@ -305,7 +306,7 @@ async function deleteSkill(skill: SkillItem) {
                   <span v-else>Aktifkan</span>
                 </button>
               </td>
-              <td class="px-4 py-3 text-center">
+              <td v-if="!isManager" class="px-4 py-3 text-center">
                 <div class="flex items-center justify-center gap-2">
                   <button
                     @click="openEdit(sk)"
@@ -324,7 +325,7 @@ async function deleteSkill(skill: SkillItem) {
               </td>
             </tr>
             <tr v-if="skills.data.length === 0">
-              <td colspan="8" class="px-4 py-8 text-center text-gray-400">
+              <td :colspan="isManager ? 6 : 8" class="px-4 py-8 text-center text-gray-400">
                 Tidak ada data kompetensi yang sesuai.
               </td>
             </tr>

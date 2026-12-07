@@ -52,15 +52,22 @@ function renderHistogram(dist: Record<number, number>) {
   if (!histogramChart) histogramChart = echarts.init(histogramRef.value)
 
   histogramChart.setOption({
-    title: { text: 'Distribusi Level Pegawai', left: 'center', textStyle: { fontSize: 13, color: '#1E3A5F' } },
+    title: { text: 'Distribusi Level Pegawai', left: 'center', top: 6, textStyle: { fontSize: 13, color: '#1E3A5F' } },
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-    grid: { left: '3%', right: '4%', bottom: '10%', top: '15%', containLabel: true },
+    grid: { left: 24, right: 20, bottom: 16, top: 68, containLabel: true },
     xAxis: {
       type: 'category',
       data: ['Level 1\nBasic', 'Level 2\nIndependent', 'Level 3\nAdvanced', 'Level 4\nExpert'],
       axisLabel: { fontSize: 11 },
     },
-    yAxis: { type: 'value', minInterval: 1, name: 'Jumlah Pegawai' },
+    yAxis: {
+      type: 'value',
+      minInterval: 1,
+      max: (value: { max: number }) => Math.max(2, Math.ceil(value.max * 1.25)),
+      name: 'Jumlah Pegawai',
+      nameGap: 14,
+      nameTextStyle: { align: 'left', fontSize: 11, color: '#64748b' },
+    },
     series: [
       {
         name: 'Pegawai',

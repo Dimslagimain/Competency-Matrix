@@ -129,7 +129,7 @@ class SkillController extends Controller
 
     public function update(Request $request, Skill $skill): JsonResponse
     {
-        if (! $request->user()->isAdmin() && ! $request->user()->isHC() && ! $request->user()->isManager()) {
+        if (! $request->user()->isAdmin() && ! $request->user()->isHC()) {
             return response()->json(['message' => 'Forbidden.'], 403);
         }
 
@@ -154,7 +154,7 @@ class SkillController extends Controller
 
     public function destroy(Request $request, Skill $skill): JsonResponse
     {
-        if (! $request->user()->isAdmin() && ! $request->user()->isManager()) {
+        if (! $request->user()->isAdmin()) {
             return response()->json(['message' => 'Forbidden.'], 403);
         }
 
