@@ -277,6 +277,14 @@ function handleResize() {
 
 onMounted(() => {
   fetchDashboardData()
+  axios
+    .post('/api/sync/google-form/auto')
+    .then((res) => {
+      if (res.data?.changed) {
+        fetchDashboardData()
+      }
+    })
+    .catch(() => {})
   window.addEventListener('resize', handleResize)
 
   if (typeof ResizeObserver !== 'undefined') {

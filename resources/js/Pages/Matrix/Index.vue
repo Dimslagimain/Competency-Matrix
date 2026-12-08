@@ -402,7 +402,7 @@ function onSearchInput() {
     <template #header>
       <div>
         <h1 class="text-lg font-bold text-[#1E3A5F] leading-tight">Skills Kompetensi Matrix</h1>
-        <p class="text-xs text-gray-500">Mendukung Matriks Tim dan Lembar Kerja Cabin Production (11 Section & 4 Sub-task)</p>
+        <p class="text-xs text-gray-500">Mendukung Matriks Tim dan Lembar Kerja Cabin Production</p>
       </div>
     </template>
 
@@ -701,7 +701,7 @@ function onSearchInput() {
         <!-- Technical Competency Sheet Table (11 Sections & 4 Sub-Tasks) -->
         <div v-else-if="cabinSheetData" class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden flex flex-col">
           <div class="px-6 py-3.5 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
-            <h2 class="text-sm font-bold text-[#1E3A5F] uppercase tracking-wide">Technical Competency (11 Sections, 100 Components × 4 Dimensions)</h2>
+            <h2 class="text-sm font-bold text-[#1E3A5F] uppercase tracking-wide">Technical Competency</h2>
             <span class="text-xs text-gray-500">Klik skor untuk mengedit nilai asesmen</span>
           </div>
 

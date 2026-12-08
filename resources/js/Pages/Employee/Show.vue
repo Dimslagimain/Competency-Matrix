@@ -663,7 +663,7 @@ watch(selectedFleetType, () => {
         class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden"
       >
         <div class="bg-[#DCE6F1]/70 px-5 py-2.5 border-b border-gray-200 flex items-center justify-between">
-          <h3 class="text-sm font-bold text-[#1E3A5F]">Catatan / Bukti &amp; Informasi Tambahan Crew</h3>
+          <h3 class="text-sm font-bold text-[#1E3A5F]">REMARKS &amp; Informasi Tambahan Crew</h3>
           <span v-if="employee.assessment_date" class="text-[11px] font-medium text-gray-600">
             Assessment Date: {{ employee.assessment_date }}
           </span>
@@ -672,24 +672,24 @@ watch(selectedFleetType, () => {
           <div v-if="employee.career_interest || employee.remarks" class="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div v-if="employee.career_interest" class="bg-blue-50/60 border border-blue-100 rounded-lg p-3">
               <div class="font-bold text-[#1E3A5F] uppercase text-[10px] mb-1">Employee Career Interest / Desired Category</div>
-              <div class="text-gray-800">{{ employee.career_interest }}</div>
+              <div class="text-gray-800 whitespace-pre-line">{{ employee.career_interest }}</div>
             </div>
-            <div v-if="employee.remarks" class="bg-gray-50 border border-gray-200 rounded-lg p-3">
-              <div class="font-bold text-gray-700 uppercase text-[10px] mb-1">Employee Remarks</div>
-              <div class="text-gray-800">{{ employee.remarks }}</div>
+            <div v-if="employee.remarks" class="bg-amber-50/60 border border-amber-200 rounded-lg p-3">
+              <div class="font-bold text-[#1E3A5F] uppercase text-[10px] mb-1">Remarks Umum</div>
+              <div class="text-gray-800 whitespace-pre-line">{{ employee.remarks }}</div>
             </div>
           </div>
 
           <div v-if="employee.section_notes && Object.keys(employee.section_notes).length > 0">
-            <div class="font-bold text-gray-600 uppercase text-[10px] mb-2">Catatan / Bukti per Seksi</div>
+            <div class="font-bold text-gray-600 uppercase text-[10px] mb-2">Remarks / Catatan per Seksi</div>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
               <div
                 v-for="(noteVal, secKey) in employee.section_notes"
                 :key="secKey"
                 class="bg-gray-50/80 border border-gray-200 rounded-lg px-3 py-2"
               >
-                <span class="block text-[10px] font-bold text-[#1E3A5F] uppercase">{{ secKey }}</span>
-                <span class="text-gray-800 font-medium break-words">{{ noteVal }}</span>
+                <span class="block text-[10px] font-bold text-[#1E3A5F] uppercase mb-1">{{ secKey }}</span>
+                <span class="text-gray-800 font-medium break-words whitespace-pre-line">{{ noteVal }}</span>
               </div>
             </div>
           </div>

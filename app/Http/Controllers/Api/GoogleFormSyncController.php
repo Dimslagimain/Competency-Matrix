@@ -56,4 +56,11 @@ class GoogleFormSyncController extends Controller
 
         return response()->json($result);
     }
+
+    public function autoSync(Request $request, GoogleFormSyncService $service): JsonResponse
+    {
+        $result = $service->syncIfChanged(null, $request->user()?->id);
+
+        return response()->json($result);
+    }
 }

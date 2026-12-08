@@ -8,8 +8,11 @@ use App\Models\Employee;
 use App\Models\Skill;
 use App\Models\Unit;
 use App\Support\AppSettings;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 class GoogleFormSyncService
 {
@@ -57,8 +60,16 @@ class GoogleFormSyncService
      */
     public function sync(?string $sheetUrl = null, $changedBy = null): array
     {
-        $sheetUrl = $sheetUrl ?: self::DEFAULT_SHEET_URL;
-        $csvUrl = $this->normalizeToCsvUrl($sheetUrl);
+        $explicitUrl = trim((string) $sheetUrl);
+        $resolvedUrl = $explicitUrl !== ''
+            ? $explicitUrl
+            : AppSettings::getString('google_sheet_url', self::DEFAULT_SHEET_URL);
+
+        if ($explicitUrl !== '') {
+            $this->saveSheetUrl($explicitUrl);
+        }
+
+        $csvUrl = $this->normalizeToCsvUrl($resolvedUrl);
 
         try {
             $response = Http::timeout(60)
@@ -84,15 +95,113 @@ class GoogleFormSyncService
             ];
         }
 
-        $lines = preg_split("/\r\n|\n|\r/", trim($csvContent));
-        if (empty($lines)) {
+        Cache::put('google_sheet_last_checked_at', now()->timestamp, 3600);
+        Cache::put('google_sheet_last_hash', hash('sha256', $csvContent), 86400);
+
+        return $this->syncCsvContent($csvContent, $changedBy);
+    }
+
+    /**
+     * Automatically check and sync spreadsheet only when its content/headers changed.
+     *
+     * @param  int|string|null  $changedBy
+     */
+    public function syncIfChanged(?string $sheetUrl = null, $changedBy = null, int $cooldownSeconds = 60): array
+    {
+        $lastChecked = (int) Cache::get('google_sheet_last_checked_at', 0);
+        if ($cooldownSeconds > 0 && (now()->timestamp - $lastChecked) < $cooldownSeconds) {
+            return [
+                'success' => true,
+                'changed' => false,
+                'skipped_check' => true,
+            ];
+        }
+
+        $resolvedUrl = trim((string) $sheetUrl) ?: AppSettings::getString('google_sheet_url', self::DEFAULT_SHEET_URL);
+        $csvUrl = $this->normalizeToCsvUrl($resolvedUrl);
+
+        try {
+            $response = Http::timeout(12)
+                ->withHeaders([
+                    'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                ])
+                ->get($csvUrl);
+
+            if (! $response->successful()) {
+                return [
+                    'success' => false,
+                    'changed' => false,
+                    'message' => "HTTP {$response->status()}",
+                ];
+            }
+
+            $csvContent = $response->body();
+        } catch (\Throwable $e) {
+            Log::warning('GoogleFormSyncService auto-check error: '.$e->getMessage());
+
+            return [
+                'success' => false,
+                'changed' => false,
+                'message' => $e->getMessage(),
+            ];
+        }
+
+        Cache::put('google_sheet_last_checked_at', now()->timestamp, 3600);
+
+        $newHash = hash('sha256', $csvContent);
+        $oldHash = (string) Cache::get('google_sheet_last_hash', '');
+        if ($oldHash !== '' && hash_equals($oldHash, $newHash)) {
+            return [
+                'success' => true,
+                'changed' => false,
+                'skipped_check' => false,
+            ];
+        }
+
+        $result = $this->syncCsvContent($csvContent, $changedBy);
+        if (! empty($result['success'])) {
+            Cache::put('google_sheet_last_hash', $newHash, 86400);
+        }
+
+        return array_merge($result, [
+            'changed' => true,
+            'skipped_check' => false,
+        ]);
+    }
+
+    private function saveSheetUrl(string $url): void
+    {
+        try {
+            if (! Schema::hasTable('settings')) {
+                return;
+            }
+
+            DB::table('settings')->updateOrInsert(
+                ['setting_key' => 'google_sheet_url'],
+                ['setting_value' => json_encode($url), 'updated_at' => now()]
+            );
+        } catch (\Throwable) {
+            // Ignore settings persistence errors
+        }
+    }
+
+    /**
+     * Parse and synchronize raw CSV content dynamically from its headers and rows.
+     *
+     * @param  int|string|null  $changedBy
+     */
+    public function syncCsvContent(string $csvContent, $changedBy = null): array
+    {
+
+        $rows = $this->parseCsvRows($csvContent);
+        if (empty($rows)) {
             return [
                 'success' => false,
                 'message' => 'File CSV Google Sheet kosong.',
             ];
         }
 
-        $headerRow = str_getcsv(array_shift($lines));
+        $headerRow = array_shift($rows);
         if (empty($headerRow)) {
             return [
                 'success' => false,
@@ -112,41 +221,41 @@ class GoogleFormSyncService
         $currentLicenseCol = null;
         $targetLicenseCol = null;
         $careerInterestCol = null;
-        $remarksCol = null;
+        $remarksCols = [];
         $whatsappCol = null;
         $sectionNoteCols = [];
 
         foreach ($headerRow as $idx => $colName) {
             $cleanName = trim((string) $colName);
             $c = strtolower($cleanName);
-            if ($empIdCol === null && (str_contains($c, 'employee id') || str_contains($c, 'nopeg') || str_contains($c, 'nik'))) {
+            if ($empIdCol === null && (str_contains($c, 'employee id') || str_contains($c, 'nopeg') || str_contains($c, 'nik') || str_contains($c, 'no. pegawai') || str_contains($c, 'id pegawai'))) {
                 $empIdCol = $idx;
             } elseif ($empNameCol === null && (str_contains($c, 'employee name') || str_contains($c, 'nama pegawai') || $c === 'nama')) {
                 $empNameCol = $idx;
             } elseif ($timestampCol === null && str_contains($c, 'timestamp')) {
                 $timestampCol = $idx;
-            } elseif ($fleetTypeCol === null && (str_contains($c, 'fleet type') || str_contains($c, 'aircraft type') || str_contains($c, 'primary fleet') || $c === 'fleet_type' || $c === 'fleet')) {
+            } elseif ($fleetTypeCol === null && (str_contains($c, 'fleet type') || str_contains($c, 'aircraft type') || str_contains($c, 'primary fleet') || str_contains($c, 'type pesawat') || $c === 'fleet_type' || $c === 'fleet')) {
                 $fleetTypeCol = $idx;
             } elseif ($positionCol === null && (str_contains($c, 'position') || str_contains($c, 'job title') || str_contains($c, 'jabatan') || $c === 'role')) {
                 $positionCol = $idx;
             } elseif ($unitCol === null && (str_contains($c, 'unit') || str_contains($c, 'workgroup') || str_contains($c, 'departemen') || str_contains($c, 'department'))) {
                 $unitCol = $idx;
-            } elseif ($managerCol === null && (str_contains($c, 'manager') || str_contains($c, 'assessor'))) {
+            } elseif ($managerCol === null && (str_contains($c, 'manager') || str_contains($c, 'assessor') || str_contains($c, 'atasan'))) {
                 $managerCol = $idx;
-            } elseif ($assessmentDateCol === null && str_contains($c, 'assessment date')) {
+            } elseif ($assessmentDateCol === null && (str_contains($c, 'assessment date') || str_contains($c, 'tanggal assessment') || str_contains($c, 'tgl assessment'))) {
                 $assessmentDateCol = $idx;
-            } elseif ($currentLicenseCol === null && (str_contains($c, 'current authorization') || str_contains($c, 'current license'))) {
+            } elseif ($currentLicenseCol === null && (str_contains($c, 'current authorization') || str_contains($c, 'current license') || str_contains($c, 'lisensi saat ini'))) {
                 $currentLicenseCol = $idx;
-            } elseif ($targetLicenseCol === null && (str_contains($c, 'target development') || str_contains($c, 'target license'))) {
+            } elseif ($targetLicenseCol === null && (str_contains($c, 'target development') || str_contains($c, 'target license') || str_contains($c, 'target lisensi'))) {
                 $targetLicenseCol = $idx;
             } elseif ($careerInterestCol === null && str_contains($c, 'career interest')) {
                 $careerInterestCol = $idx;
-            } elseif ($remarksCol === null && str_contains($c, 'remarks')) {
-                $remarksCol = $idx;
+            } elseif (preg_match('/^(?:remarks|catatan(?:\s*\/\s*bukti)?|notes?|keterangan)\s*[–—:-]\s*(.+)$/iu', $cleanName, $noteMatch)) {
+                $sectionNoteCols[$idx] = trim($noteMatch[1]);
+            } elseif (preg_match('/^(?:remarks|catatan|notes?|keterangan)\b/iu', $cleanName)) {
+                $remarksCols[] = $idx;
             } elseif ($whatsappCol === null && (str_contains($c, 'whatsapp') || str_contains($c, 'telepon') || str_contains($c, 'phone'))) {
                 $whatsappCol = $idx;
-            } elseif (preg_match('/^catatan\s*\/\s*bukti\s*[–—-]\s*(.+)$/iu', $cleanName, $noteMatch)) {
-                $sectionNoteCols[$idx] = trim($noteMatch[1]);
             }
         }
 
@@ -189,11 +298,14 @@ class GoogleFormSyncService
             'eo/ei' => 'eo / ei manual & procedure',
         ];
 
-        $metadataCols = array_filter([
-            $empIdCol, $empNameCol, $timestampCol, $fleetTypeCol, $positionCol,
-            $unitCol, $managerCol, $assessmentDateCol, $currentLicenseCol,
-            $targetLicenseCol, $careerInterestCol, $remarksCol, $whatsappCol,
-        ], fn ($v) => $v !== null);
+        $metadataCols = array_merge(
+            array_filter([
+                $empIdCol, $empNameCol, $timestampCol, $fleetTypeCol, $positionCol,
+                $unitCol, $managerCol, $assessmentDateCol, $currentLicenseCol,
+                $targetLicenseCol, $careerInterestCol, $whatsappCol,
+            ], fn ($v) => $v !== null),
+            $remarksCols
+        );
 
         foreach ($headerRow as $idx => $header) {
             $header = trim($header);
@@ -207,10 +319,25 @@ class GoogleFormSyncService
                 continue;
             }
 
+            $rawSec = null;
+            $rawDim = null;
+            $rawComp = null;
+
             if (preg_match('/^(.*?)\s*[–—-]\s*(.*?)\s*\[(.*?)\]$/u', $header, $matches)) {
                 $rawSec = trim($matches[1]);
                 $rawDim = trim($matches[2]);
                 $rawComp = trim($matches[3]);
+            } elseif (preg_match('/^(.*?)\s*\[(.*?)\]$/u', $header, $matches)) {
+                $rawSec = trim($matches[1]);
+                $rawDim = 'Perform';
+                $rawComp = trim($matches[2]);
+            } elseif (preg_match('/^([^–—-]+?)\s*[–—-]\s*([^–—-]+?)\s*[–—-]\s*(.+)$/u', $header, $matches)) {
+                $rawSec = trim($matches[1]);
+                $rawDim = trim($matches[2]);
+                $rawComp = trim($matches[3]);
+            }
+
+            if ($rawSec !== null && $rawComp !== null && $rawComp !== '') {
 
                 $normSec = $this->normalizeSectionName($rawSec);
                 $normDim = $this->normalizeDimensionName($rawDim, $normSec);
@@ -280,12 +407,7 @@ class GoogleFormSyncService
         $now = now();
         $userId = is_numeric($changedBy) ? (int) $changedBy : null;
 
-        foreach ($lines as $line) {
-            if (trim($line) === '') {
-                continue;
-            }
-
-            $row = str_getcsv($line);
+        foreach ($rows as $row) {
             if (empty($row) || ! isset($row[$empIdCol])) {
                 continue;
             }
@@ -409,8 +531,15 @@ class GoogleFormSyncService
                 }
             }
 
-            if ($remarksCol !== null && isset($row[$remarksCol])) {
-                $rawRemarks = trim($row[$remarksCol]);
+            if (! empty($remarksCols)) {
+                $remarkParts = [];
+                foreach ($remarksCols as $rIdx) {
+                    $val = isset($row[$rIdx]) ? trim($row[$rIdx]) : '';
+                    if ($val !== '' && $val !== '-') {
+                        $remarkParts[] = $val;
+                    }
+                }
+                $rawRemarks = implode("\n\n", $remarkParts);
                 if ($rawRemarks !== '' && $employee->remarks !== $rawRemarks) {
                     $employee->remarks = $rawRemarks;
                     $empDirty = true;
@@ -686,5 +815,38 @@ class GoogleFormSyncService
         $stripped = trim((string) preg_replace('/\s*\([^)]*\)\s*$/u', '', $clean));
 
         return $stripped !== '' ? $stripped : $clean;
+    }
+
+    /**
+     * Parse RFC-4180 CSV content using fgetcsv so multiline quoted cells stay intact.
+     *
+     * @return array<int, array<int, string>>
+     */
+    private function parseCsvRows(string $csvContent): array
+    {
+        $clean = preg_replace('/^\xEF\xBB\xBF/', '', trim($csvContent));
+        if ($clean === null || $clean === '') {
+            return [];
+        }
+
+        $fp = fopen('php://temp', 'r+');
+        if ($fp === false) {
+            return [];
+        }
+
+        fwrite($fp, $clean);
+        rewind($fp);
+
+        $rows = [];
+        while (($row = fgetcsv($fp, 0, ',', '"', '')) !== false) {
+            if ($row === [null] || $row === []) {
+                continue;
+            }
+            $rows[] = array_map(fn ($v) => (string) $v, $row);
+        }
+
+        fclose($fp);
+
+        return $rows;
     }
 }

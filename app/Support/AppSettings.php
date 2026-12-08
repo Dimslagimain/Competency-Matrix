@@ -47,4 +47,27 @@ class AppSettings
     {
         return self::getInt('default_target_level', 2, 1, 4);
     }
+
+    public static function getString(string $key, string $default = ''): string
+    {
+        try {
+            if (! Schema::hasTable('settings')) {
+                return $default;
+            }
+
+            $row = DB::table('settings')->where('setting_key', $key)->first();
+            if (! $row) {
+                return $default;
+            }
+
+            $val = json_decode($row->setting_value, true);
+            if (is_string($val) && trim($val) !== '') {
+                return trim($val);
+            }
+        } catch (\Throwable) {
+            // Fallback to default if DB is unavailable
+        }
+
+        return $default;
+    }
 }

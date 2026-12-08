@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Assessment;
 use App\Support\AppSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -56,11 +57,18 @@ class SettingController extends Controller
             ], 422);
         }
 
+        $oldDefaultTarget = AppSettings::defaultTargetLevel();
+
         foreach ($rawSettings as $key => $val) {
             DB::table('settings')->updateOrInsert(
                 ['setting_key' => $key],
                 ['setting_value' => json_encode($val), 'updated_at' => now()]
             );
+        }
+
+        if (isset($rawSettings['default_target_level']) && $rawSettings['default_target_level'] !== $oldDefaultTarget) {
+            Assessment::where('is_exempt', false)
+                ->update(['target_level' => $rawSettings['default_target_level']]);
         }
 
         return response()->json([

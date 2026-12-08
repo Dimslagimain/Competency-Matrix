@@ -13,13 +13,22 @@ const pageProps = usePage().props as any
 const appSettings = computed(() => pageProps.appSettings ?? { capable_threshold: 3, trainer_threshold: 4, default_target_level: 2 })
 
 // ─── SYSTEM SETTINGS ────────────────────────────────────────────────────────
-const formSettings = ref<Record<string, any>>({ ...props.settings })
+const formSettings = ref<Record<string, any>>({
+  default_target_level: props.settings?.default_target_level ?? appSettings.value.default_target_level ?? 2,
+  capable_threshold: props.settings?.capable_threshold ?? appSettings.value.capable_threshold ?? 3,
+  trainer_threshold: props.settings?.trainer_threshold ?? appSettings.value.trainer_threshold ?? 4,
+  ...props.settings,
+})
+const showSettingsModal = ref(false)
 const saving = ref(false)
 const message = ref('')
 const errorMsg = ref('')
 
 // ─── GOOGLE FORM SYNC ────────────────────────────────────────────────────────
-const gformUrl = ref('https://docs.google.com/spreadsheets/d/e/2PACX-1vTa8HaVbXd1WeVQT22ca6zrZ-T2LQTj9ddYGdFqPuQNmCNt1yN27QYPGnGkjr3hwNHHwtfAkbu_cCO6/pub?output=csv')
+const gformUrl = ref(
+  props.settings?.google_sheet_url ||
+    'https://docs.google.com/spreadsheets/d/e/2PACX-1vTa8HaVbXd1WeVQT22ca6zrZ-T2LQTj9ddYGdFqPuQNmCNt1yN27QYPGnGkjr3hwNHHwtfAkbu_cCO6/pub?output=csv'
+)
 const gformSyncing = ref(false)
 const gformSuccessMsg = ref('')
 const gformErrorMsg = ref('')
@@ -159,7 +168,8 @@ async function save() {
   errorMsg.value = ''
   try {
     await axios.patch('/api/settings', { settings: formSettings.value })
-    message.value = 'Pengaturan sistem berhasil disimpan.'
+    message.value = 'Pengaturan sistem berhasil disimpan dan diterapkan pada Matriks Kompetensi.'
+    showSettingsModal.value = false
   } catch (e: any) {
     errorMsg.value = e?.response?.data?.message ?? 'Gagal menyimpan pengaturan.'
   } finally {
@@ -345,77 +355,121 @@ onMounted(fetchUsers)
           </div>
         </div>
 
-        <form @submit.prevent="save" class="space-y-4">
-          <!-- Threshold Configuration -->
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <!-- Default Target Level -->
+        <div class="border-t border-gray-100 pt-4 flex justify-end">
+          <button
+            type="button"
+            @click="showSettingsModal = true"
+            class="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold bg-[#1E3A5F] text-white rounded-lg hover:bg-[#162d4a] transition shadow-xs cursor-pointer"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            <span>Setting</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ─── SETTINGS POP-UP MODAL ─────────────────────────────────────── -->
+      <div
+        v-if="showSettingsModal"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+        @click.self="showSettingsModal = false"
+      >
+        <div class="bg-white rounded-2xl shadow-2xl border border-gray-200 max-w-2xl w-full p-6 space-y-5">
+          <div class="flex items-center justify-between border-b border-gray-200 pb-3">
             <div>
-              <label class="block text-xs font-semibold text-gray-700 mb-1">
-                Standar Target Crew (Manager)
-                <span class="font-normal text-gray-500 ml-1">— Default target saat impor spreadsheet &amp; tambah crew baru</span>
-              </label>
-              <select
-                v-model.number="formSettings.default_target_level"
-                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/40"
-              >
-                <option :value="1">Level 1 (Basic)</option>
-                <option :value="2">Level 2 (Independent) — Default</option>
-                <option :value="3">Level 3 (Capable)</option>
-                <option :value="4">Level 4 (Expert)</option>
-              </select>
+              <h3 class="text-base font-bold text-[#1E3A5F]">Pengaturan Standar Kompetensi</h3>
+              <p class="text-xs text-gray-500 mt-0.5">Ubah target default manager, standar kompeten, dan standar trainer.</p>
             </div>
-
-            <!-- Capable Threshold -->
-            <div>
-              <label class="block text-xs font-semibold text-gray-700 mb-1">
-                Standar Kompeten (Capable)
-                <span class="font-normal text-gray-500 ml-1">— Level minimum untuk dianggap kompeten</span>
-              </label>
-              <select
-                v-model.number="formSettings.capable_threshold"
-                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/40"
-              >
-                <option :value="1">Level 1 (Basic)</option>
-                <option :value="2">Level 2 (Independent)</option>
-                <option :value="3">Level 3 (Capable) — Default</option>
-                <option :value="4">Level 4 (Expert)</option>
-              </select>
-            </div>
-
-            <!-- Trainer Threshold -->
-            <div>
-              <label class="block text-xs font-semibold text-gray-700 mb-1">
-                Standar Trainer / Expert
-                <span class="font-normal text-gray-500 ml-1">— Level minimum untuk menjadi trainer</span>
-              </label>
-              <select
-                v-model.number="formSettings.trainer_threshold"
-                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/40"
-              >
-                <option :value="1">Level 1 (Basic)</option>
-                <option :value="2">Level 2 (Independent)</option>
-                <option :value="3">Level 3 (Capable)</option>
-                <option :value="4">Level 4 (Expert) — Default</option>
-              </select>
-            </div>
-          </div>
-
-          <!-- Validation hint -->
-          <p class="text-xs text-gray-500">
-            <span class="text-amber-600 font-semibold">Catatan:</span>
-            Standar Trainer harus ≥ Standar Kompeten. Perubahan ini akan berdampak pada seluruh perhitungan competency gap dan laporan di semua halaman.
-          </p>
-
-          <div class="border-t border-gray-100 pt-4 flex justify-end">
             <button
-              type="submit"
-              :disabled="saving"
-              class="px-5 py-2.5 text-sm font-semibold bg-[#1E3A5F] text-white rounded-lg hover:bg-[#162d4a] transition disabled:opacity-60"
+              type="button"
+              @click="showSettingsModal = false"
+              class="text-gray-400 hover:text-gray-600 text-xl leading-none px-2 py-1"
             >
-              {{ saving ? 'Menyimpan...' : 'Simpan Pengaturan' }}
+              &times;
             </button>
           </div>
-        </form>
+
+          <div v-if="errorMsg" class="p-3 bg-red-50 text-red-800 rounded-lg text-xs font-medium border border-red-200">{{ errorMsg }}</div>
+
+          <form @submit.prevent="save" class="space-y-4">
+            <div class="grid grid-cols-1 gap-4">
+              <!-- Default Target Level -->
+              <div>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">
+                  Standar Target Crew (Manager)
+                  <span class="font-normal text-gray-500 ml-1">— Default target saat impor spreadsheet, tambah crew baru, &amp; langsung diterapkan ke Matriks Kompetensi</span>
+                </label>
+                <select
+                  v-model.number="formSettings.default_target_level"
+                  class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/40"
+                >
+                  <option :value="1">Level 1 (Basic)</option>
+                  <option :value="2">Level 2 (Independent) — Default</option>
+                  <option :value="3">Level 3 (Capable)</option>
+                  <option :value="4">Level 4 (Expert)</option>
+                </select>
+              </div>
+
+              <!-- Capable Threshold -->
+              <div>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">
+                  Standar Kompeten (Capable)
+                  <span class="font-normal text-gray-500 ml-1">— Level minimum untuk dianggap kompeten</span>
+                </label>
+                <select
+                  v-model.number="formSettings.capable_threshold"
+                  class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/40"
+                >
+                  <option :value="1">Level 1 (Basic)</option>
+                  <option :value="2">Level 2 (Independent)</option>
+                  <option :value="3">Level 3 (Capable) — Default</option>
+                  <option :value="4">Level 4 (Expert)</option>
+                </select>
+              </div>
+
+              <!-- Trainer Threshold -->
+              <div>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">
+                  Standar Trainer / Expert
+                  <span class="font-normal text-gray-500 ml-1">— Level minimum untuk menjadi trainer</span>
+                </label>
+                <select
+                  v-model.number="formSettings.trainer_threshold"
+                  class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/40"
+                >
+                  <option :value="1">Level 1 (Basic)</option>
+                  <option :value="2">Level 2 (Independent)</option>
+                  <option :value="3">Level 3 (Capable)</option>
+                  <option :value="4">Level 4 (Expert) — Default</option>
+                </select>
+              </div>
+            </div>
+
+            <p class="text-xs text-gray-500">
+              <span class="text-amber-600 font-semibold">Catatan:</span>
+              Standar Trainer harus ≥ Standar Kompeten. Perubahan ini akan berdampak pada seluruh perhitungan competency gap dan laporan di semua halaman.
+            </p>
+
+            <div class="border-t border-gray-100 pt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                @click="showSettingsModal = false"
+                class="px-4 py-2 text-sm font-semibold text-gray-600 bg-gray-100 rounded-lg hover:bg-gray-200 transition"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                :disabled="saving"
+                class="px-5 py-2 text-sm font-semibold bg-[#1E3A5F] text-white rounded-lg hover:bg-[#162d4a] transition disabled:opacity-60"
+              >
+                {{ saving ? 'Menyimpan...' : 'Simpan Pengaturan' }}
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
 
       <!-- ─── GOOGLE FORM SYNC CARD ──────────────────────────────────────── -->
