@@ -40,10 +40,16 @@ class SkillAdminController extends Controller
             ->withQueryString();
 
         $units = Unit::orderBy('code')->get(['id', 'code', 'name']);
+        $categories = Skill::whereNotNull('category')
+            ->where('category', '!=', '')
+            ->distinct()
+            ->orderBy('category')
+            ->pluck('category');
 
         return Inertia::render('Admin/Skills', [
             'skills' => $skills,
             'units' => $units,
+            'categories' => $categories,
             'filters' => $request->only(['unit_id', 'category', 'search']),
         ]);
     }

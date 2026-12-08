@@ -2,7 +2,7 @@
 import AppLayout from '@/Components/AppLayout.vue'
 import Pagination from '@/Components/Pagination.vue'
 import { router, usePage } from '@inertiajs/vue3'
-import { ref, computed } from 'vue'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import axios from 'axios'
 
 interface UnitOption {
@@ -39,6 +39,7 @@ interface PaginatedData<T> {
 const props = defineProps<{
   skills: PaginatedData<SkillItem>
   units: UnitOption[]
+  categories: string[]
   filters: { unit_id?: number; category?: string; search?: string }
 }>()
 
@@ -46,7 +47,6 @@ const page = usePage()
 const isManager = computed(() => (page.props as any)?.auth?.user?.role === 'manager')
 
 const search = ref(props.filters.search ?? '')
-const selectedUnit = ref(props.filters.unit_id ? String(props.filters.unit_id) : '')
 const selectedCategory = ref(props.filters.category ?? '')
 
 const showModal = ref(false)
@@ -68,21 +68,36 @@ const form = ref({
   is_active: true,
 })
 
+let searchTimer: ReturnType<typeof setTimeout> | null = null
+
 function applyFilter() {
+  if (searchTimer) {
+    clearTimeout(searchTimer)
+    searchTimer = null
+  }
   router.get(
     '/admin/skills',
     {
       search: search.value || undefined,
-      unit_id: selectedUnit.value || undefined,
       category: selectedCategory.value || undefined,
     },
     { preserveState: true, replace: true }
   )
 }
 
+watch(search, () => {
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    applyFilter()
+  }, 250)
+})
+
+onBeforeUnmount(() => {
+  if (searchTimer) clearTimeout(searchTimer)
+})
+
 function resetFilter() {
   search.value = ''
-  selectedUnit.value = ''
   selectedCategory.value = ''
   applyFilter()
 }
@@ -211,14 +226,14 @@ async function deleteSkill(skill: SkillItem) {
             class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/40"
           />
         </div>
-        <div class="w-48">
+        <div class="w-56">
           <select
-            v-model="selectedUnit"
+            v-model="selectedCategory"
             @change="applyFilter"
             class="w-full text-sm border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/40"
           >
-            <option value="">Semua Unit</option>
-            <option v-for="u in units" :key="u.id" :value="u.id">{{ u.code }} - {{ u.name }}</option>
+            <option value="">Semua Kategori</option>
+            <option v-for="cat in categories" :key="cat" :value="cat">{{ cat }}</option>
           </select>
         </div>
         <button
@@ -228,7 +243,7 @@ async function deleteSkill(skill: SkillItem) {
           Filter
         </button>
         <button
-          v-if="search || selectedUnit || selectedCategory"
+          v-if="search || selectedCategory"
           @click="resetFilter"
           class="px-3 py-2 text-sm text-gray-500 hover:text-gray-800 transition"
         >
