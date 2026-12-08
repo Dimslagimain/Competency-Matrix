@@ -201,17 +201,18 @@ class MatrixController extends Controller
         // Group technical skills by section and component
         $sections = [];
         $knowledge = [];
+        $presentDimensions = [];
 
         foreach ($skills as $skill) {
             $baseA = $baseAssessments->get($skill->id);
 
             if ($request->filled('fleet_type')) {
                 $fleetA = $fleetAssessments->get($skill->id);
-                $cur = $fleetA?->current_level;
+                $cur = $fleetA?->current_level ?? $baseA?->current_level;
                 $tar = $fleetA?->target_level ?? $baseA?->target_level ?? AppSettings::defaultTargetLevel();
-                $isExempt = (bool) ($fleetA?->is_exempt ?? false);
-                $aId = $fleetA?->id;
-                $note = $fleetA?->note;
+                $isExempt = (bool) ($fleetA?->is_exempt ?? $baseA?->is_exempt ?? false);
+                $aId = $fleetA?->id ?? $baseA?->id;
+                $note = $fleetA?->note ?? $baseA?->note;
             } else {
                 $cur = $baseA?->current_level;
                 $tar = $baseA?->target_level ?? AppSettings::defaultTargetLevel();
@@ -249,6 +250,9 @@ class MatrixController extends Controller
             }
 
             $dim = $skill->task_dimension ?: 'General';
+            if (! in_array($dim, $presentDimensions, true)) {
+                $presentDimensions[] = $dim;
+            }
 
             $sections[$secName][$compName]['tasks'][$dim] = [
                 'skill_id' => $skill->id,
@@ -260,6 +264,25 @@ class MatrixController extends Controller
                 'note' => $note,
             ];
         }
+
+        // Order known dimensions logically, then append any additional dynamic dimensions
+        $preferredOrder = [
+            'Inspection',
+            'Perform',
+            'Adjustment',
+            'Replacement',
+            'Removal & Installation',
+            'Repair',
+            'Functional Test',
+            'Troubleshooting',
+            'Inventory / Record Check',
+            'Quality / Operational Check',
+            'Software Reload',
+        ];
+        $orderedDimensions = array_values(array_intersect($preferredOrder, $presentDimensions));
+        $extraDimensions = array_values(array_diff($presentDimensions, $preferredOrder));
+        sort($extraDimensions);
+        $dimensions = array_merge($orderedDimensions, $extraDimensions);
 
         // Transform sections into indexed array
         $formattedSections = [];
@@ -274,7 +297,7 @@ class MatrixController extends Controller
             'employee' => $employee,
             'sections' => $formattedSections,
             'knowledge' => $knowledge,
-            'dimensions' => ['Inspection', 'Perform', 'Replacement', 'Repair', 'Troubleshooting'],
+            'dimensions' => $dimensions,
         ]);
     }
 

@@ -58,12 +58,20 @@ const cabinSheetData = ref<{
 } | null>(null)
 const loadingSheet = ref(false)
 
+const cabinDimensions = computed(() => cabinSheetData.value?.dimensions ?? [])
+
 const dimHeaderClasses: Record<string, string> = {
   Inspection: 'text-blue-900 bg-blue-50',
   Perform: 'text-teal-900 bg-teal-50',
+  Adjustment: 'text-cyan-900 bg-cyan-50',
   Replacement: 'text-indigo-900 bg-indigo-50',
+  'Removal & Installation': 'text-violet-900 bg-violet-50',
   Repair: 'text-emerald-900 bg-emerald-50',
+  'Functional Test': 'text-sky-900 bg-sky-50',
   Troubleshooting: 'text-amber-900 bg-amber-50',
+  'Inventory / Record Check': 'text-orange-900 bg-orange-50',
+  'Quality / Operational Check': 'text-lime-900 bg-lime-50',
+  'Software Reload': 'text-fuchsia-900 bg-fuchsia-50',
 }
 
 // Active cell for edit popover
@@ -698,7 +706,7 @@ function onSearchInput() {
           Memuat lembar kerja Cabin Production...
         </div>
 
-        <!-- Technical Competency Sheet Table (11 Sections & 4 Sub-Tasks) -->
+        <!-- Technical Competency Sheet Table (Dynamic Sections & Sub-Tasks) -->
         <div v-else-if="cabinSheetData" class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden flex flex-col">
           <div class="px-6 py-3.5 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
             <h2 class="text-sm font-bold text-[#1E3A5F] uppercase tracking-wide">Technical Competency</h2>
@@ -717,17 +725,17 @@ function onSearchInput() {
                   </th>
                   <!-- Sub-tasks with 2 columns each (Self Assessment & Manager Verified) -->
                   <th
-                    v-for="dim in (cabinSheetData.dimensions || ['Inspection', 'Perform', 'Replacement', 'Repair', 'Troubleshooting'])"
+                    v-for="dim in cabinDimensions"
                     :key="dim"
                     colspan="2"
-                    class="px-2 py-1.5 text-center font-bold border border-gray-300"
-                    :class="dimHeaderClasses[dim] || 'text-gray-900 bg-gray-50'"
+                    class="px-2 py-1.5 text-center font-bold border border-gray-300 whitespace-nowrap"
+                    :class="dimHeaderClasses[dim] || 'text-slate-900 bg-slate-100'"
                   >
                     {{ dim }}
                   </th>
                 </tr>
                 <tr class="bg-gray-50 text-[10px] uppercase font-semibold text-gray-600">
-                  <template v-for="dim in (cabinSheetData.dimensions || ['Inspection', 'Perform', 'Replacement', 'Repair', 'Troubleshooting'])" :key="dim">
+                  <template v-for="dim in cabinDimensions" :key="dim">
                     <th class="px-2 py-1 text-center border border-gray-300 min-w-[55px]">Self</th>
                     <th class="px-2 py-1 text-center border border-gray-300 min-w-[45px]">Mgr</th>
                   </template>
@@ -738,7 +746,7 @@ function onSearchInput() {
                 <template v-for="sec in cabinSheetData.sections" :key="sec.name">
                   <!-- Section Group Header Row -->
                   <tr class="bg-gray-100/80 font-bold text-[#1E3A5F]">
-                    <td :colspan="2 + (cabinSheetData.dimensions ? cabinSheetData.dimensions.length : 5) * 2" class="px-4 py-1.5 border border-gray-300 uppercase tracking-wider text-[11px] bg-gray-200/60">
+                    <td :colspan="2 + cabinDimensions.length * 2" class="px-4 py-1.5 border border-gray-300 uppercase tracking-wider text-[11px] bg-gray-200/60">
                       {{ sec.name }} ({{ sec.components.length }} komponen)
                     </td>
                   </tr>
@@ -749,7 +757,7 @@ function onSearchInput() {
                     <td class="px-4 py-2 font-semibold text-gray-900 border border-gray-200">{{ comp.component }}</td>
 
                     <!-- Sub-tasks -->
-                    <template v-for="dim in (cabinSheetData.dimensions || ['Inspection', 'Perform', 'Replacement', 'Repair', 'Troubleshooting'])" :key="dim">
+                    <template v-for="dim in cabinDimensions" :key="dim">
                       <!-- Self Assessment Score -->
                       <td
                         v-if="comp.tasks[dim]"
