@@ -71,6 +71,11 @@ class AppSettings
         return $default;
     }
 
+    public static function googleSheetUrl(): string
+    {
+        return self::getString('google_sheet_url', '');
+    }
+
     public const DEFAULT_TASK_DIMENSIONS = [
         'Inspection',
         'Perform',

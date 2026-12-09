@@ -25,6 +25,7 @@ class SettingAdminController extends Controller
         $settings['capable_threshold'] = $settings['capable_threshold'] ?? AppSettings::capableThreshold();
         $settings['trainer_threshold'] = $settings['trainer_threshold'] ?? AppSettings::trainerThreshold();
         $settings['default_target_level'] = $settings['default_target_level'] ?? AppSettings::defaultTargetLevel();
+        $settings['google_sheet_url'] = $settings['google_sheet_url'] ?? AppSettings::googleSheetUrl();
 
         return Inertia::render('Admin/Settings', [
             'settings' => $settings,

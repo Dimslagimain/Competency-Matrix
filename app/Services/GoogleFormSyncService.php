@@ -16,8 +16,6 @@ use Illuminate\Support\Facades\Schema;
 
 class GoogleFormSyncService
 {
-    public const DEFAULT_SHEET_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTa8HaVbXd1WeVQT22ca6zrZ-T2LQTj9ddYGdFqPuQNmCNt1yN27QYPGnGkjr3hwNHHwtfAkbu_cCO6/pub?output=csv';
-
     /**
      * Normalize Google Sheet URL to direct CSV export format.
      */
@@ -63,7 +61,14 @@ class GoogleFormSyncService
         $explicitUrl = trim((string) $sheetUrl);
         $resolvedUrl = $explicitUrl !== ''
             ? $explicitUrl
-            : AppSettings::getString('google_sheet_url', self::DEFAULT_SHEET_URL);
+            : AppSettings::googleSheetUrl();
+
+        if ($resolvedUrl === '') {
+            return [
+                'success' => false,
+                'message' => 'Link CSV Google Spreadsheet belum diatur. Silakan atur link CSV di halaman Pengaturan terlebih dahulu.',
+            ];
+        }
 
         if ($explicitUrl !== '') {
             $this->saveSheetUrl($explicitUrl);
@@ -117,7 +122,16 @@ class GoogleFormSyncService
             ];
         }
 
-        $resolvedUrl = trim((string) $sheetUrl) ?: AppSettings::getString('google_sheet_url', self::DEFAULT_SHEET_URL);
+        $resolvedUrl = trim((string) $sheetUrl) ?: AppSettings::googleSheetUrl();
+        if ($resolvedUrl === '') {
+            return [
+                'success' => false,
+                'changed' => false,
+                'skipped_check' => true,
+                'message' => 'Link CSV Google Spreadsheet belum diatur.',
+            ];
+        }
+
         $csvUrl = $this->normalizeToCsvUrl($resolvedUrl);
 
         try {

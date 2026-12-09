@@ -17,6 +17,7 @@ const formSettings = ref<Record<string, any>>({
   default_target_level: props.settings?.default_target_level ?? appSettings.value.default_target_level ?? 2,
   capable_threshold: props.settings?.capable_threshold ?? appSettings.value.capable_threshold ?? 3,
   trainer_threshold: props.settings?.trainer_threshold ?? appSettings.value.trainer_threshold ?? 4,
+  google_sheet_url: props.settings?.google_sheet_url ?? '',
   ...props.settings,
 })
 const showSettingsModal = ref(false)
@@ -25,10 +26,7 @@ const message = ref('')
 const errorMsg = ref('')
 
 // ─── GOOGLE FORM SYNC ────────────────────────────────────────────────────────
-const gformUrl = ref(
-  props.settings?.google_sheet_url ||
-    'https://docs.google.com/spreadsheets/d/e/2PACX-1vTa8HaVbXd1WeVQT22ca6zrZ-T2LQTj9ddYGdFqPuQNmCNt1yN27QYPGnGkjr3hwNHHwtfAkbu_cCO6/pub?output=csv'
-)
+const gformUrl = ref(props.settings?.google_sheet_url || '')
 const gformSyncing = ref(false)
 const gformSuccessMsg = ref('')
 const gformErrorMsg = ref('')
@@ -149,6 +147,7 @@ async function syncGoogleForm() {
       url: gformUrl.value,
     })
     gformResult.value = res.data
+    formSettings.value.google_sheet_url = gformUrl.value
     gformSuccessMsg.value = res.data.message || 'Sinkronisasi Google Form berhasil!'
     updatePendingApprovals()
   } catch (err: any) {
@@ -167,7 +166,11 @@ async function save() {
   message.value = ''
   errorMsg.value = ''
   try {
-    await axios.patch('/api/settings', { settings: formSettings.value })
+    const res = await axios.patch('/api/settings', { settings: formSettings.value })
+    if (res.data?.google_sheet_url !== undefined) {
+      formSettings.value.google_sheet_url = res.data.google_sheet_url
+    }
+    gformUrl.value = formSettings.value.google_sheet_url || ''
     message.value = 'Pengaturan sistem berhasil disimpan dan diterapkan pada Matriks Kompetensi.'
     showSettingsModal.value = false
   } catch (e: any) {
@@ -352,6 +355,11 @@ onMounted(fetchUsers)
               <span class="font-semibold text-gray-700">Standar Target Crew (Manager):</span>
               Level {{ formSettings.default_target_level ?? appSettings.default_target_level ?? 2 }}
             </div>
+            <div class="sm:col-span-2 truncate">
+              <span class="font-semibold text-gray-700">Link CSV Google Spreadsheet:</span>
+              <span v-if="formSettings.google_sheet_url" class="font-mono text-xs text-gray-600 ml-1">{{ formSettings.google_sheet_url }}</span>
+              <span v-else class="text-amber-600 italic ml-1">Belum diatur</span>
+            </div>
           </div>
         </div>
 
@@ -445,6 +453,20 @@ onMounted(fetchUsers)
                   <option :value="4">Level 4 (Expert) — Default</option>
                 </select>
               </div>
+
+              <!-- Google Spreadsheet CSV URL -->
+              <div>
+                <label class="block text-xs font-semibold text-gray-700 mb-1">
+                  Link CSV Google Spreadsheet
+                  <span class="font-normal text-gray-500 ml-1">— URL sumber data untuk sinkronisasi otomatis &amp; manual</span>
+                </label>
+                <input
+                  v-model="formSettings.google_sheet_url"
+                  type="url"
+                  placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?output=csv"
+                  class="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/40"
+                />
+              </div>
             </div>
 
             <p class="text-xs text-gray-500">
@@ -503,13 +525,13 @@ onMounted(fetchUsers)
         <div class="space-y-3">
           <div>
             <label class="block text-xs font-semibold text-gray-700 mb-1">
-              URL Google Sheet Respon Form
+              URL CSV Google Spreadsheet
             </label>
             <div class="flex flex-col sm:flex-row gap-2">
               <input
                 v-model="gformUrl"
                 type="url"
-                placeholder="https://docs.google.com/spreadsheets/d/.../edit?usp=sharing"
+                placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?output=csv"
                 class="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/40"
               />
               <button

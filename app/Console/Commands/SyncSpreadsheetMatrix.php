@@ -6,6 +6,7 @@ use App\Models\Assessment;
 use App\Models\AssessmentHistory;
 use App\Models\Skill;
 use App\Services\GoogleFormSyncService;
+use App\Support\AppSettings;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -26,7 +27,13 @@ class SyncSpreadsheetMatrix extends Command
             });
         }
 
-        $url = $this->option('url') ?: GoogleFormSyncService::DEFAULT_SHEET_URL;
+        $url = trim((string) ($this->option('url') ?: AppSettings::googleSheetUrl()));
+        if ($url === '') {
+            $this->error('Link CSV Google Spreadsheet belum diatur di pengaturan. Gunakan opsi --url atau atur melalui halaman Pengaturan.');
+
+            return self::FAILURE;
+        }
+
         $this->info("Syncing from: {$url}");
 
         $result = $syncService->sync($url);
