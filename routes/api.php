@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\RoleTemplateController;
 use App\Http\Controllers\Api\SettingController;
 use App\Http\Controllers\Api\SkillController;
 use App\Http\Controllers\Api\SnapshotController;
+use App\Http\Controllers\Api\TaskDimensionController;
 use App\Http\Controllers\Api\TrendController;
 use App\Http\Controllers\Api\UnitController;
 use App\Http\Controllers\Api\UserController;
@@ -35,6 +36,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::apiResource('employees', EmployeeController::class);
     Route::post('/employees/{employee}/verify', [EmployeeController::class, 'verify']);
     Route::apiResource('skills', SkillController::class);
+    Route::get('/task-dimensions', [TaskDimensionController::class, 'index']);
+    Route::post('/task-dimensions', [TaskDimensionController::class, 'store']);
+    Route::put('/task-dimensions/reorder', [TaskDimensionController::class, 'reorder']);
+    Route::patch('/task-dimensions/rename', [TaskDimensionController::class, 'rename']);
+    Route::delete('/task-dimensions', [TaskDimensionController::class, 'destroy']);
     Route::apiResource('role-templates', RoleTemplateController::class)->only(['index', 'store', 'destroy']);
 
     // Import & Export

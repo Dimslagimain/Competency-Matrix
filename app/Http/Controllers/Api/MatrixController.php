@@ -265,20 +265,8 @@ class MatrixController extends Controller
             ];
         }
 
-        // Order known dimensions logically, then append any additional dynamic dimensions
-        $preferredOrder = [
-            'Inspection',
-            'Perform',
-            'Adjustment',
-            'Replacement',
-            'Removal & Installation',
-            'Repair',
-            'Functional Test',
-            'Troubleshooting',
-            'Inventory / Record Check',
-            'Quality / Operational Check',
-            'Software Reload',
-        ];
+        // Order known dimensions logically based on configured settings, then append any additional dynamic dimensions
+        $preferredOrder = AppSettings::taskDimensions();
         $orderedDimensions = array_values(array_intersect($preferredOrder, $presentDimensions));
         $extraDimensions = array_values(array_diff($presentDimensions, $preferredOrder));
         sort($extraDimensions);

@@ -36,10 +36,16 @@ interface PaginatedData<T> {
   links: { url: string | null; label: string; active: boolean }[]
 }
 
+interface DimensionSummary {
+  name: string
+  skills_count: number
+}
+
 const props = defineProps<{
   skills: PaginatedData<SkillItem>
   units: UnitOption[]
   categories: string[]
+  dimensions: string[]
   filters: { unit_id?: number; category?: string; search?: string }
 }>()
 
@@ -197,6 +203,146 @@ async function deleteSkill(skill: SkillItem) {
     deletingId.value = null
   }
 }
+
+// --- Pengaturan Dimensi Tugas ---
+const showDimModal = ref(false)
+const dimList = ref<DimensionSummary[]>([])
+const dimLoading = ref(false)
+const dimSaving = ref(false)
+const dimError = ref('')
+const newDimensionName = ref('')
+const editingDimOldName = ref<string | null>(null)
+const editingDimNewName = ref('')
+
+async function fetchDimensions() {
+  dimLoading.value = true
+  dimError.value = ''
+  try {
+    const res = await axios.get('/api/task-dimensions')
+    dimList.value = res.data.dimensions || []
+  } catch (e: any) {
+    dimError.value = e?.response?.data?.message ?? 'Gagal memuat daftar dimensi tugas.'
+  } finally {
+    dimLoading.value = false
+  }
+}
+
+function openDimensionModal() {
+  showDimModal.value = true
+  newDimensionName.value = ''
+  editingDimOldName.value = null
+  editingDimNewName.value = ''
+  fetchDimensions()
+}
+
+function closeDimensionModal() {
+  showDimModal.value = false
+  editingDimOldName.value = null
+  editingDimNewName.value = ''
+  dimError.value = ''
+}
+
+function syncDimensionsToPage(dimensions: DimensionSummary[]) {
+  dimList.value = dimensions
+  router.reload({ only: ['skills', 'dimensions'] })
+}
+
+async function addDimension() {
+  const name = newDimensionName.value.trim()
+  if (!name) return
+  dimSaving.value = true
+  dimError.value = ''
+  try {
+    const res = await axios.post('/api/task-dimensions', { name })
+    newDimensionName.value = ''
+    syncDimensionsToPage(res.data.dimensions || [])
+  } catch (e: any) {
+    dimError.value = e?.response?.data?.message ?? 'Gagal menambahkan dimensi tugas.'
+  } finally {
+    dimSaving.value = false
+  }
+}
+
+function startRenameDimension(name: string) {
+  editingDimOldName.value = name
+  editingDimNewName.value = name
+  dimError.value = ''
+}
+
+function cancelRenameDimension() {
+  editingDimOldName.value = null
+  editingDimNewName.value = ''
+}
+
+async function saveRenameDimension() {
+  if (!editingDimOldName.value) return
+  const newName = editingDimNewName.value.trim()
+  if (!newName) {
+    dimError.value = 'Nama dimensi tugas tidak boleh kosong.'
+    return
+  }
+  if (newName === editingDimOldName.value) {
+    cancelRenameDimension()
+    return
+  }
+  dimSaving.value = true
+  dimError.value = ''
+  try {
+    const res = await axios.patch('/api/task-dimensions/rename', {
+      old_name: editingDimOldName.value,
+      new_name: newName,
+    })
+    cancelRenameDimension()
+    syncDimensionsToPage(res.data.dimensions || [])
+  } catch (e: any) {
+    dimError.value = e?.response?.data?.message ?? 'Gagal mengubah nama dimensi tugas.'
+  } finally {
+    dimSaving.value = false
+  }
+}
+
+async function moveDimension(index: number, direction: -1 | 1) {
+  const target = index + direction
+  if (target < 0 || target >= dimList.value.length) return
+  const updated = [...dimList.value]
+  const [moved] = updated.splice(index, 1)
+  updated.splice(target, 0, moved)
+  dimList.value = updated
+
+  dimSaving.value = true
+  dimError.value = ''
+  try {
+    const res = await axios.put('/api/task-dimensions/reorder', {
+      dimensions: updated.map((d) => d.name),
+    })
+    syncDimensionsToPage(res.data.dimensions || [])
+  } catch (e: any) {
+    dimError.value = e?.response?.data?.message ?? 'Gagal menyimpan urutan dimensi tugas.'
+    fetchDimensions()
+  } finally {
+    dimSaving.value = false
+  }
+}
+
+async function deleteDimension(dim: DimensionSummary) {
+  const msg = dim.skills_count > 0
+    ? `Hapus dimensi "${dim.name}"? ${dim.skills_count} skill yang menggunakan dimensi ini akan dikosongkan dimensi tugasnya.`
+    : `Hapus dimensi "${dim.name}"?`
+  if (!confirm(msg)) return
+
+  dimSaving.value = true
+  dimError.value = ''
+  try {
+    const res = await axios.delete('/api/task-dimensions', {
+      data: { name: dim.name },
+    })
+    syncDimensionsToPage(res.data.dimensions || [])
+  } catch (e: any) {
+    dimError.value = e?.response?.data?.message ?? 'Gagal menghapus dimensi tugas.'
+  } finally {
+    dimSaving.value = false
+  }
+}
 </script>
 
 <template>
@@ -208,12 +354,21 @@ async function deleteSkill(skill: SkillItem) {
           <h1 class="text-xl font-bold text-[#1E3A5F]">Manajemen Skill & Kompetensi</h1>
           <p class="text-sm text-gray-500 mt-0.5">Kelola daftar kompetensi teknis, seksi kabin, dan dimensi tugas</p>
         </div>
-        <button
-          @click="openCreate"
-          class="inline-flex items-center gap-1.5 px-4 py-2 bg-[#1E3A5F] text-white text-sm font-semibold rounded-lg hover:bg-[#162d4a] transition self-start sm:self-auto"
-        >
-          <span>+ Tambah Skill</span>
-        </button>
+        <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            v-if="!isManager"
+            @click="openDimensionModal"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white text-[#1E3A5F] border border-[#1E3A5F]/30 text-sm font-semibold rounded-lg hover:bg-slate-50 transition"
+          >
+            <span>Atur Dimensi Tugas</span>
+          </button>
+          <button
+            @click="openCreate"
+            class="inline-flex items-center gap-1.5 px-4 py-2 bg-[#1E3A5F] text-white text-sm font-semibold rounded-lg hover:bg-[#162d4a] transition"
+          >
+            <span>+ Tambah Skill</span>
+          </button>
+        </div>
       </div>
 
       <!-- Filters -->
@@ -429,11 +584,7 @@ async function deleteSkill(skill: SkillItem) {
                   class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/40"
                 >
                   <option value="">— Tidak Ada —</option>
-                  <option value="Inspection">Inspection</option>
-                  <option value="Perform">Perform</option>
-                  <option value="Replacement">Replacement</option>
-                  <option value="Repair">Repair</option>
-                  <option value="Troubleshooting">Troubleshooting</option>
+                  <option v-for="dim in dimensions" :key="dim" :value="dim">{{ dim }}</option>
                 </select>
               </div>
             </div>
@@ -486,6 +637,144 @@ async function deleteSkill(skill: SkillItem) {
               </button>
             </div>
           </form>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- Modal Pengaturan Dimensi Tugas -->
+    <Teleport to="body">
+      <div v-if="showDimModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
+          <div class="flex items-center justify-between p-5 border-b border-gray-100 bg-white">
+            <div>
+              <h2 class="font-bold text-[#1E3A5F]">Atur Dimensi Tugas</h2>
+              <p class="text-xs text-gray-500 mt-0.5">
+                Tambah, ubah nama, atur urutan, atau hapus dimensi tugas yang digunakan pada skill dan lembar kerja.
+              </p>
+            </div>
+            <button @click="closeDimensionModal" class="text-gray-400 hover:text-gray-600 text-xl leading-none">&times;</button>
+          </div>
+
+          <div class="p-5 space-y-4 overflow-y-auto flex-1">
+            <div v-if="dimError" class="p-3 bg-red-50 text-red-700 text-sm rounded-lg">{{ dimError }}</div>
+
+            <!-- Tambah Dimensi Baru -->
+            <form @submit.prevent="addDimension" class="flex gap-2">
+              <input
+                v-model="newDimensionName"
+                maxlength="50"
+                placeholder="Nama dimensi tugas baru (cth: Servicing)..."
+                class="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/40"
+              />
+              <button
+                type="submit"
+                :disabled="dimSaving || !newDimensionName.trim()"
+                class="px-4 py-2 bg-[#1E3A5F] text-white text-sm font-semibold rounded-lg hover:bg-[#162d4a] transition disabled:opacity-50"
+              >
+                + Tambah
+              </button>
+            </form>
+
+            <!-- Daftar Dimensi -->
+            <div v-if="dimLoading" class="py-8 text-center text-sm text-gray-400">
+              Memuat daftar dimensi tugas...
+            </div>
+            <div v-else-if="dimList.length === 0" class="py-8 text-center text-sm text-gray-400 border border-dashed border-gray-200 rounded-xl">
+              Belum ada dimensi tugas.
+            </div>
+            <div v-else class="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden">
+              <div
+                v-for="(dim, idx) in dimList"
+                :key="dim.name"
+                class="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-white hover:bg-gray-50/80 transition"
+              >
+                <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                  <span class="text-xs font-mono text-gray-400 w-5 text-right shrink-0">{{ idx + 1 }}.</span>
+                  <template v-if="editingDimOldName === dim.name">
+                    <input
+                      v-model="editingDimNewName"
+                      maxlength="50"
+                      @keyup.enter="saveRenameDimension"
+                      @keyup.escape="cancelRenameDimension"
+                      class="flex-1 min-w-0 border border-blue-300 rounded-md px-2.5 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+                    />
+                  </template>
+                  <template v-else>
+                    <span class="text-sm font-medium text-gray-800 truncate">{{ dim.name }}</span>
+                    <span class="inline-block bg-slate-100 text-slate-600 text-[11px] font-medium px-2 py-0.5 rounded-full shrink-0">
+                      {{ dim.skills_count }} skill
+                    </span>
+                  </template>
+                </div>
+
+                <div class="flex items-center gap-1 shrink-0">
+                  <template v-if="editingDimOldName === dim.name">
+                    <button
+                      type="button"
+                      @click="saveRenameDimension"
+                      :disabled="dimSaving"
+                      class="px-2.5 py-1 text-xs font-semibold bg-emerald-600 text-white rounded-md hover:bg-emerald-700 transition disabled:opacity-50"
+                    >
+                      Simpan
+                    </button>
+                    <button
+                      type="button"
+                      @click="cancelRenameDimension"
+                      class="px-2 py-1 text-xs text-gray-600 border border-gray-300 rounded-md hover:bg-gray-50 transition"
+                    >
+                      Batal
+                    </button>
+                  </template>
+                  <template v-else>
+                    <button
+                      type="button"
+                      @click="moveDimension(idx, -1)"
+                      :disabled="dimSaving || idx === 0"
+                      title="Naikkan urutan"
+                      class="px-2 py-1 text-xs bg-gray-100 text-gray-600 rounded-md hover:bg-gray-200 transition disabled:opacity-30"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      @click="moveDimension(idx, 1)"
+                      :disabled="dimSaving || idx === dimList.length - 1"
+                      title="Turunkan urutan"
+                      class="px-2 py-1 text-xs bg-gray-100 text-gray-600 rounded-md hover:bg-gray-200 transition disabled:opacity-30"
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      @click="startRenameDimension(dim.name)"
+                      :disabled="dimSaving"
+                      class="px-2.5 py-1 text-xs bg-blue-50 text-blue-700 rounded-md hover:bg-blue-100 transition font-medium disabled:opacity-50"
+                    >
+                      Ubah
+                    </button>
+                    <button
+                      type="button"
+                      @click="deleteDimension(dim)"
+                      :disabled="dimSaving"
+                      class="px-2.5 py-1 text-xs bg-red-50 text-red-600 rounded-md hover:bg-red-100 transition font-medium disabled:opacity-50"
+                    >
+                      Hapus
+                    </button>
+                  </template>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex justify-end p-4 border-t border-gray-100 bg-gray-50">
+            <button
+              type="button"
+              @click="closeDimensionModal"
+              class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+            >
+              Tutup
+            </button>
+          </div>
         </div>
       </div>
     </Teleport>

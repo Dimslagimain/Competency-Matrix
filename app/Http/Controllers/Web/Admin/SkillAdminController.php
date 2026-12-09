@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Skill;
 use App\Models\Unit;
+use App\Support\AppSettings;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -50,6 +51,7 @@ class SkillAdminController extends Controller
             'skills' => $skills,
             'units' => $units,
             'categories' => $categories,
+            'dimensions' => AppSettings::taskDimensions(),
             'filters' => $request->only(['unit_id', 'category', 'search']),
         ]);
     }
