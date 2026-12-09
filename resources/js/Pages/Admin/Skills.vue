@@ -249,7 +249,10 @@ function syncDimensionsToPage(dimensions: DimensionSummary[]) {
 
 async function addDimension() {
   const name = newDimensionName.value.trim()
-  if (!name) return
+  if (!name) {
+    dimError.value = 'Masukkan nama dimensi tugas terlebih dahulu.'
+    return
+  }
   dimSaving.value = true
   dimError.value = ''
   try {
@@ -668,7 +671,7 @@ async function deleteDimension(dim: DimensionSummary) {
               />
               <button
                 type="submit"
-                :disabled="dimSaving || !newDimensionName.trim()"
+                :disabled="dimSaving"
                 class="px-4 py-2 bg-[#1E3A5F] text-white text-sm font-semibold rounded-lg hover:bg-[#162d4a] transition disabled:opacity-50"
               >
                 + Tambah

@@ -151,7 +151,6 @@ class AppSettings
             ['setting_key' => 'task_dimensions'],
             [
                 'setting_value' => json_encode($clean),
-                'description' => 'Daftar dan urutan dimensi tugas kompetensi',
                 'updated_at' => now(),
             ]
         );
