@@ -200,8 +200,47 @@ class EmployeeController extends Controller
             ->values()
             ->toArray();
 
+        $employeeData = $employee->load('verifiedBy')->toArray();
+        $effectiveFleet = $fleetTypeFilter ?: ($employeeFleetTypes[0] ?? null);
+
+        // Resolve remarks scoped by fleet_type (with backward compatibility for legacy plain string)
+        $rawRemarks = $employee->remarks;
+        if (is_string($rawRemarks) && $rawRemarks !== '') {
+            $decodedRemarks = json_decode($rawRemarks, true);
+            if (is_array($decodedRemarks)) {
+                if ($effectiveFleet && array_key_exists($effectiveFleet, $decodedRemarks)) {
+                    $employeeData['remarks'] = $decodedRemarks[$effectiveFleet];
+                } elseif (! $fleetTypeFilter && isset($decodedRemarks['_default'])) {
+                    $employeeData['remarks'] = $decodedRemarks['_default'];
+                } else {
+                    $employeeData['remarks'] = null;
+                }
+            }
+        }
+
+        // Resolve section_notes scoped by fleet_type (with backward compatibility for legacy flat map)
+        $rawNotes = $employee->section_notes;
+        if (is_array($rawNotes) && ! empty($rawNotes)) {
+            $isPerFleet = false;
+            foreach ($rawNotes as $val) {
+                if (is_array($val)) {
+                    $isPerFleet = true;
+                    break;
+                }
+            }
+            if ($isPerFleet) {
+                if ($effectiveFleet && isset($rawNotes[$effectiveFleet]) && is_array($rawNotes[$effectiveFleet])) {
+                    $employeeData['section_notes'] = $rawNotes[$effectiveFleet];
+                } elseif (! $fleetTypeFilter && isset($rawNotes['_default']) && is_array($rawNotes['_default'])) {
+                    $employeeData['section_notes'] = $rawNotes['_default'];
+                } else {
+                    $employeeData['section_notes'] = [];
+                }
+            }
+        }
+
         return response()->json([
-            'employee' => $employee->load('verifiedBy'),
+            'employee' => $employeeData,
             'manager_name' => $employee->manager_name ?: ($manager?->name ?? ('Manager '.($employee->unit?->name ?? 'Unit'))),
             'assessment_date' => $employee->assessment_date ?: now()->format('d F Y'),
             'summary' => $summary,

@@ -663,7 +663,12 @@ watch(selectedFleetType, () => {
         class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden"
       >
         <div class="bg-[#DCE6F1]/70 px-5 py-2.5 border-b border-gray-200 flex items-center justify-between">
-          <h3 class="text-sm font-bold text-[#1E3A5F]">REMARKS &amp; Informasi Tambahan Crew</h3>
+          <div class="flex items-center gap-2">
+            <h3 class="text-sm font-bold text-[#1E3A5F]">REMARKS &amp; Informasi Tambahan Crew</h3>
+            <span v-if="selectedFleetType" class="text-[11px] font-bold text-[#0284C7] bg-white px-2 py-0.5 rounded border border-sky-200">
+              {{ selectedFleetType }}
+            </span>
+          </div>
           <span v-if="employee.assessment_date" class="text-[11px] font-medium text-gray-600">
             Assessment Date: {{ employee.assessment_date }}
           </span>

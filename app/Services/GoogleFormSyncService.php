@@ -376,9 +376,17 @@ class GoogleFormSyncService
                     if (isset($skillsBySecDimComp[$compositeKey])) {
                         $skill = $skillsBySecDimComp[$compositeKey];
                     } elseif (isset($skillsByName[$candName])) {
-                        $skill = $skillsByName[$candName];
+                        $candSkill = $skillsByName[$candName];
+                        $candSec = strtolower(trim($candSkill->section ?? ''));
+                        if ($candSec === '' || $candSec === $sec) {
+                            $skill = $candSkill;
+                        }
                     } elseif (isset($skillsByName[$comp])) {
-                        $skill = $skillsByName[$comp];
+                        $candSkill = $skillsByName[$comp];
+                        $candSec = strtolower(trim($candSkill->section ?? ''));
+                        if ($candSec === '' || $candSec === $sec) {
+                            $skill = $candSkill;
+                        }
                     }
                 }
 
@@ -545,6 +553,20 @@ class GoogleFormSyncService
                 }
             }
 
+            // Determine the fleet type for this row early so remarks & assessments are scoped per fleet
+            $rowFleetType = null;
+            if ($fleetTypeCol !== null && isset($row[$fleetTypeCol])) {
+                $rawFt = trim($row[$fleetTypeCol]);
+                if ($rawFt !== '' && $rawFt !== '-') {
+                    // If the row has a single fleet type, use it directly.
+                    // If comma-separated (e.g. "B737, A330"), use the first one
+                    // as the assessment context for this form submission.
+                    $ftParts = array_values(array_filter(array_map('trim', preg_split('/[,;\/]+/', $rawFt))));
+                    $rowFleetType = ! empty($ftParts) ? $this->normalizeFleetToken($ftParts[0]) : null;
+                }
+            }
+            $fleetRemarksKey = $rowFleetType ?: '_default';
+
             if (! empty($remarksCols)) {
                 $remarkParts = [];
                 foreach ($remarksCols as $rIdx) {
@@ -554,25 +576,71 @@ class GoogleFormSyncService
                     }
                 }
                 $rawRemarks = implode("\n\n", $remarkParts);
-                if ($rawRemarks !== '' && $employee->remarks !== $rawRemarks) {
-                    $employee->remarks = $rawRemarks;
-                    $empDirty = true;
+                if ($rawRemarks !== '') {
+                    $existingRemarksRaw = $employee->remarks;
+                    $remarksMap = [];
+                    if (is_string($existingRemarksRaw) && $existingRemarksRaw !== '') {
+                        $decodedRemarks = json_decode($existingRemarksRaw, true);
+                        if (is_array($decodedRemarks)) {
+                            $remarksMap = $decodedRemarks;
+                        } else {
+                            $existingFleetsNorm = array_values(array_unique(array_map(
+                                fn ($ft) => $this->normalizeFleetToken($ft),
+                                array_filter(array_map('trim', preg_split('/[,;\/]+/', (string) ($employee->fleet_type ?? ''))))
+                            )));
+                            $legacyKey = count($existingFleetsNorm) === 1 ? $existingFleetsNorm[0] : '_default';
+                            $remarksMap[$legacyKey] = $existingRemarksRaw;
+                        }
+                    }
+
+                    if (($remarksMap[$fleetRemarksKey] ?? null) !== $rawRemarks) {
+                        $remarksMap[$fleetRemarksKey] = $rawRemarks;
+                        if ($fleetRemarksKey !== '_default') {
+                            unset($remarksMap['_default']);
+                        }
+                        $employee->remarks = json_encode($remarksMap, JSON_UNESCAPED_UNICODE);
+                        $empDirty = true;
+                    }
                 }
             }
 
             if (! empty($sectionNoteCols)) {
-                $notes = is_array($employee->section_notes) ? $employee->section_notes : [];
+                $rawNotes = is_array($employee->section_notes) ? $employee->section_notes : [];
+                $isPerFleet = false;
+                foreach ($rawNotes as $v) {
+                    if (is_array($v)) {
+                        $isPerFleet = true;
+                        break;
+                    }
+                }
+
+                $notes = [];
                 $notesChanged = false;
+                if (! empty($rawNotes) && ! $isPerFleet) {
+                    $existingFleetsNorm = array_values(array_unique(array_map(
+                        fn ($ft) => $this->normalizeFleetToken($ft),
+                        array_filter(array_map('trim', preg_split('/[,;\/]+/', (string) ($employee->fleet_type ?? ''))))
+                    )));
+                    $legacyKey = count($existingFleetsNorm) === 1 ? $existingFleetsNorm[0] : '_default';
+                    $notes[$legacyKey] = $rawNotes;
+                    $notesChanged = true;
+                } else {
+                    $notes = $rawNotes;
+                }
+
                 foreach ($sectionNoteCols as $nColIdx => $secLabel) {
                     $val = isset($row[$nColIdx]) ? trim($row[$nColIdx]) : '';
                     if ($val !== '' && $val !== '-') {
-                        if (($notes[$secLabel] ?? null) !== $val) {
-                            $notes[$secLabel] = $val;
+                        if (($notes[$fleetRemarksKey][$secLabel] ?? null) !== $val) {
+                            $notes[$fleetRemarksKey][$secLabel] = $val;
                             $notesChanged = true;
                         }
                     }
                 }
                 if ($notesChanged) {
+                    if ($fleetRemarksKey !== '_default') {
+                        unset($notes['_default']);
+                    }
                     $employee->section_notes = $notes;
                     $empDirty = true;
                 }
@@ -602,19 +670,6 @@ class GoogleFormSyncService
 
             if ($empDirty) {
                 $employee->save();
-            }
-
-            // Determine the fleet type for this row's assessments
-            $rowFleetType = null;
-            if ($fleetTypeCol !== null && isset($row[$fleetTypeCol])) {
-                $rawFt = trim($row[$fleetTypeCol]);
-                if ($rawFt !== '' && $rawFt !== '-') {
-                    // If the row has a single fleet type, use it directly.
-                    // If comma-separated (e.g. "B737, A330"), use the first one
-                    // as the assessment context for this form submission.
-                    $ftParts = array_values(array_filter(array_map('trim', preg_split('/[,;\/]+/', $rawFt))));
-                    $rowFleetType = ! empty($ftParts) ? $this->normalizeFleetToken($ftParts[0]) : null;
-                }
             }
 
             foreach ($colToSkillMap as $colIdx => $skillId) {
