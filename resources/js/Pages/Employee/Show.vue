@@ -26,6 +26,7 @@ const gaps = ref<Array<any>>([])
 const history = ref<Array<any>>([])
 const competencies = ref<Array<any>>([])
 const rawRadarData = ref<Array<any>>([])
+const taskDimensions = ref<string[]>([])
 
 // Fleet type filter for viewing assessments per fleet type
 const selectedFleetType = ref<string>('')
@@ -138,6 +139,7 @@ async function fetchEmployee(isInitial = false) {
     history.value = res.data.history
     competencies.value = res.data.competencies || []
     rawRadarData.value = res.data.radar_data || []
+    taskDimensions.value = res.data.task_dimensions || []
     availableFleetTypes.value = res.data.available_fleet_types || []
     if (!selectedFleetType.value && availableFleetTypes.value.length > 0) {
       selectedFleetType.value = availableFleetTypes.value[0]
@@ -262,7 +264,7 @@ const dimensionLabels: Record<string, string> = {
 }
 
 const activeTableDimensions = computed(() => {
-  const allOrder = [
+  const fallbackOrder = [
     'Inspection',
     'Functional Test',
     'Adjustment',
@@ -276,14 +278,25 @@ const activeTableDimensions = computed(() => {
     'Quality / Operational Check',
     'Perform',
   ]
+  const preferredOrder = taskDimensions.value.length > 0 ? taskDimensions.value : fallbackOrder
   const presentDims = new Set<string>()
 
   cabinMatrixRows.value.forEach((row) => {
     Object.keys(row.tasks).forEach((dim) => presentDims.add(dim))
   })
 
-  const filtered = allOrder.filter((d) => presentDims.has(d))
-  return filtered.length > 0 ? filtered : allOrder
+  if (presentDims.size === 0) {
+    return preferredOrder
+  }
+
+  const ordered = preferredOrder.filter((d) => presentDims.has(d))
+  presentDims.forEach((d) => {
+    if (!ordered.includes(d)) {
+      ordered.push(d)
+    }
+  })
+
+  return ordered
 })
 
 // General rows for non-cabin unit

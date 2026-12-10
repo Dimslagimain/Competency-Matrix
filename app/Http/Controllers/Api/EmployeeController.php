@@ -249,6 +249,7 @@ class EmployeeController extends Controller
             'competencies' => $competencies,
             'history' => $history,
             'available_fleet_types' => $employeeFleetTypes,
+            'task_dimensions' => AppSettings::taskDimensions(),
         ]);
     }
 

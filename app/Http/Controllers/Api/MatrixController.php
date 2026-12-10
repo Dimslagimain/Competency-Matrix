@@ -45,12 +45,7 @@ class MatrixController extends Controller
             });
         }
 
-        $employees = $empQuery->with('assessments')->get();
-
-        if ($request->filled('fleet_type')) {
-            $fleetTypeFilter = $request->string('fleet_type')->toString();
-            $employees = $employees->filter(fn ($e) => $this->matchesFleetType($e->fleet_type, $fleetTypeFilter))->values();
-        }
+        $employees = $empQuery->get();
 
         $skillQuery = Skill::where(fn ($q) => $q->where('unit_id', $unitId)->orWhereNull('unit_id'))
             ->active()
