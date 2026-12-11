@@ -57,7 +57,7 @@ function renderHistogram(dist: Record<number, number>) {
     grid: { left: 24, right: 20, bottom: 16, top: 68, containLabel: true },
     xAxis: {
       type: 'category',
-      data: ['Level 1\nBasic', 'Level 2\nIndependent', 'Level 3\nAdvanced', 'Level 4\nExpert'],
+      data: ['Level 1\nAwareness', 'Level 2\nBasic', 'Level 3\nProficient', 'Level 4\nAdvance'],
       axisLabel: { fontSize: 11 },
     },
     yAxis: {

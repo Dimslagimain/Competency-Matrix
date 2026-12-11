@@ -884,7 +884,7 @@ function onSearchInput() {
                 L{{ lvl }}
               </button>
             </div>
-            <p class="text-[10px] text-gray-400 mt-1">0=None, 1=Basic, 2=Indep, 3=Advanced, 4=Expert</p>
+            <p class="text-[10px] text-gray-400 mt-1">0=None, 1=Aware, 2=Basic, 3=Proficient, 4=Advanced</p>
           </div>
 
           <!-- Target / Manager Rating Level (1-4) -->

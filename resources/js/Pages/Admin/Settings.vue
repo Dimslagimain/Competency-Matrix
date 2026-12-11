@@ -413,10 +413,10 @@ onMounted(fetchUsers)
                   v-model.number="formSettings.default_target_level"
                   class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/40"
                 >
-                  <option :value="1">Level 1 (Basic)</option>
-                  <option :value="2">Level 2 (Independent) — Default</option>
-                  <option :value="3">Level 3 (Capable)</option>
-                  <option :value="4">Level 4 (Expert)</option>
+                  <option :value="1">Level 1 (Awareness)</option>
+                  <option :value="2">Level 2 (Basic) — Default</option>
+                  <option :value="3">Level 3 (Proficient)</option>
+                  <option :value="4">Level 4 (Advanced)</option>
                 </select>
               </div>
 
@@ -430,10 +430,10 @@ onMounted(fetchUsers)
                   v-model.number="formSettings.capable_threshold"
                   class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/40"
                 >
-                  <option :value="1">Level 1 (Basic)</option>
-                  <option :value="2">Level 2 (Independent)</option>
-                  <option :value="3">Level 3 (Capable) — Default</option>
-                  <option :value="4">Level 4 (Expert)</option>
+                  <option :value="1">Level 1 (Awareness)</option>
+                  <option :value="2">Level 2 (Basic)</option>
+                  <option :value="3">Level 3 (Proficient) — Default</option>
+                  <option :value="4">Level 4 (Advanced)</option>
                 </select>
               </div>
 
@@ -447,10 +447,10 @@ onMounted(fetchUsers)
                   v-model.number="formSettings.trainer_threshold"
                   class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/40"
                 >
-                  <option :value="1">Level 1 (Basic)</option>
-                  <option :value="2">Level 2 (Independent)</option>
-                  <option :value="3">Level 3 (Capable)</option>
-                  <option :value="4">Level 4 (Expert) — Default</option>
+                  <option :value="1">Level 1 (Awareness)</option>
+                  <option :value="2">Level 2 (Basic)</option>
+                  <option :value="3">Level 3 (Proficient)</option>
+                  <option :value="4">Level 4 (Advanced) — Default</option>
                 </select>
               </div>
 
