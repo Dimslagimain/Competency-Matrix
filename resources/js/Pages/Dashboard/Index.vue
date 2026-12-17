@@ -3,11 +3,52 @@ import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import AppLayout from '@/Components/AppLayout.vue'
 import KpiCard from '@/Components/KpiCard.vue'
 import axios from 'axios'
-import * as echarts from 'echarts'
+import * as echarts from 'echarts/core'
+import { LineChart, GaugeChart, PieChart, BarChart } from 'echarts/charts'
+import {
+  TitleComponent,
+  TooltipComponent,
+  LegendComponent,
+  GridComponent,
+  DataZoomComponent,
+  MarkLineComponent,
+} from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
+
+echarts.use([
+  LineChart,
+  GaugeChart,
+  PieChart,
+  BarChart,
+  TitleComponent,
+  TooltipComponent,
+  LegendComponent,
+  GridComponent,
+  DataZoomComponent,
+  MarkLineComponent,
+  CanvasRenderer,
+])
+
+interface DashboardPayload {
+  unit: { id: number; name: string; code: string }
+  stats: {
+    employee_count: number
+    skill_count: number
+    current_pct: number
+    target_pct: number
+    upskill_target_date?: string | null
+  }
+  line_chart: Array<{ name: string; current_pct: number; target_pct: number }>
+  gauge: { current: number; target: number }
+  donut: { current: number; gap1: number; gap2: number }
+  top_gaps: Array<{ skill_id: number; skill_name: string; skill_code: string; gap: number; current_pct: number; target_pct: number }>
+  broad_threshold: number
+}
 
 interface Props {
   units: Array<{ id: number; code: string; name: string }>
   default_unit_id: number | null
+  initial_dashboard?: DashboardPayload | null
   auth_user: any
 }
 
@@ -18,16 +59,27 @@ const selectedUnitId = ref<number | null>(props.default_unit_id)
 const selectedFleetType = ref<string>(FLEET_TYPE_OPTIONS[0])
 const loading = ref(false)
 
-const stats = ref({
-  employee_count: 0,
-  skill_count: 0,
-  current_pct: 0,
-  target_pct: 0,
-})
+const stats = ref(
+  props.initial_dashboard?.stats ?? {
+    employee_count: 0,
+    skill_count: 0,
+    current_pct: 0,
+    target_pct: 0,
+  }
+)
 
-const unitInfo = ref({ id: 0, name: '', code: '' })
-const topGaps = ref<Array<{ skill_id: number; skill_name: string; skill_code: string; gap: number; current_pct: number; target_pct: number }>>([])
-const priorityList = ref<Array<any>>([])
+const unitInfo = ref(props.initial_dashboard?.unit ?? { id: 0, name: '', code: '' })
+const topGaps = ref<DashboardPayload['top_gaps']>(props.initial_dashboard?.top_gaps ?? [])
+const priorityList = ref<Array<any>>(
+  (props.initial_dashboard?.top_gaps ?? []).map((g) => ({
+    skill_name: g.skill_name,
+    skill_code: g.skill_code,
+    gap_count: g.gap,
+    current_pct: `${g.current_pct}%`,
+    target_pct: `${g.target_pct}%`,
+    urgency: g.gap >= 5 ? 'Tinggi' : g.gap >= 2 ? 'Sedang' : 'Rendah',
+  }))
+)
 
 // Filter unit options into Crew JKTTNL and Other Units
 const jkttnlUnits = computed(() => props.units.filter((u) => u.code.startsWith('JKTTNL')))
@@ -44,9 +96,25 @@ let gaugeChart: echarts.ECharts | null = null
 let donutChart: echarts.ECharts | null = null
 let barChart: echarts.ECharts | null = null
 let resizeObserver: ResizeObserver | null = null
+let activeRequestController: AbortController | null = null
+
+async function applyDashboardData(data: DashboardPayload) {
+  unitInfo.value = data.unit
+  stats.value = data.stats
+  topGaps.value = data.top_gaps
+  generatePriorityList(data.line_chart, data.top_gaps)
+
+  await nextTick()
+  renderLineChart(data.line_chart, data.broad_threshold)
+  renderGaugeChart(data.gauge.current, data.gauge.target)
+  renderDonutChart(data.donut)
+  renderBarChart(data.top_gaps)
+}
 
 async function fetchDashboardData() {
   if (!selectedUnitId.value) return
+  activeRequestController?.abort()
+  activeRequestController = new AbortController()
   loading.value = true
 
   try {
@@ -55,21 +123,12 @@ async function fetchDashboardData() {
         unit_id: selectedUnitId.value,
         fleet_type: selectedFleetType.value,
       },
+      signal: activeRequestController.signal,
     })
 
-    const data = res.data
-    unitInfo.value = data.unit
-    stats.value = data.stats
-    topGaps.value = data.top_gaps
-
-    await nextTick()
-    renderLineChart(data.line_chart, data.broad_threshold)
-    renderGaugeChart(data.gauge.current, data.gauge.target)
-    renderDonutChart(data.donut)
-    renderBarChart(data.top_gaps)
-    generatePriorityList(data.line_chart, data.top_gaps)
-    handleResize()
-  } catch (err) {
+    await applyDashboardData(res.data)
+  } catch (err: any) {
+    if (axios.isCancel(err) || err?.name === 'CanceledError') return
     console.error('Failed to fetch dashboard data:', err)
   } finally {
     loading.value = false
@@ -276,15 +335,12 @@ function handleResize() {
 }
 
 onMounted(() => {
-  fetchDashboardData()
-  axios
-    .post('/api/sync/google-form/auto')
-    .then((res) => {
-      if (res.data?.changed) {
-        fetchDashboardData()
-      }
-    })
-    .catch(() => {})
+  if (props.initial_dashboard) {
+    applyDashboardData(props.initial_dashboard)
+  } else {
+    fetchDashboardData()
+  }
+
   window.addEventListener('resize', handleResize)
 
   if (typeof ResizeObserver !== 'undefined') {
@@ -299,6 +355,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  activeRequestController?.abort()
   window.removeEventListener('resize', handleResize)
   resizeObserver?.disconnect()
   lineChart?.dispose()

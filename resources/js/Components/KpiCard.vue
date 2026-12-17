@@ -57,7 +57,7 @@ withDefaults(
     <div class="flex-1 min-w-0 overflow-hidden">
       <p class="text-[10px] sm:text-[11px] font-semibold text-gray-500 uppercase tracking-wider truncate">{{ title }}</p>
       <p class="text-base sm:text-lg xl:text-xl font-extrabold mt-0.5 leading-tight truncate" :style="{ color }">{{ value }}</p>
-      <p v-if="subtitle" class="text-[10px] sm:text-[11px] text-gray-400 mt-0.5 truncate">{{ subtitle }}</p>
+      <p class="text-[10px] sm:text-[11px] text-gray-400 mt-0.5 truncate min-h-[15px]">{{ subtitle || '\u00A0' }}</p>
     </div>
   </div>
 </template>
