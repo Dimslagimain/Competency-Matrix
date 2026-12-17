@@ -48,6 +48,12 @@ const assessments = ref<Record<number, Record<number, any>>>({})
 const skillSummaries = ref<Record<number, any>>({})
 const availableSections = ref<string[]>([])
 const availableDimensions = ref<string[]>([])
+const relevantDimensions = ref<string[]>([])
+
+function isDimensionRelevant(dim: string): boolean {
+  if (!selectedSection.value && !selectedCategory.value) return true
+  return relevantDimensions.value.includes(dim)
+}
 
 // Cabin Sheet structured data
 const cabinSheetData = ref<{
@@ -177,6 +183,11 @@ async function fetchMatrixData() {
     skillSummaries.value = res.data.skill_summaries || {}
     availableSections.value = res.data.available_sections || []
     availableDimensions.value = res.data.available_dimensions || []
+    relevantDimensions.value = res.data.relevant_dimensions || []
+
+    if (selectedDimension.value && (selectedSection.value || selectedCategory.value) && !relevantDimensions.value.includes(selectedDimension.value)) {
+      selectedDimension.value = ''
+    }
 
     if (employees.value.length > 0 && !selectedCabinEmployeeId.value) {
       selectedCabinEmployeeId.value = employees.value[0].id
@@ -545,10 +556,16 @@ function onSearchInput() {
           <button
             v-for="dim in availableDimensions"
             :key="dim"
-            @click="selectedDimension = dim"
+            :disabled="!isDimensionRelevant(dim)"
+            @click="isDimensionRelevant(dim) && (selectedDimension = dim)"
+            :title="!isDimensionRelevant(dim) ? 'Tidak tersedia pada section yang dipilih' : dim"
             :class="[
               'px-3 py-1 rounded-md text-xs font-semibold transition flex items-center gap-1',
-              selectedDimension === dim ? 'bg-[#0284C7] text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+              !isDimensionRelevant(dim)
+                ? 'bg-gray-50 text-gray-300 border border-gray-200/70 cursor-not-allowed opacity-60'
+                : selectedDimension === dim
+                  ? 'bg-[#0284C7] text-white shadow-sm cursor-pointer'
+                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200 cursor-pointer'
             ]"
           >
             <span>{{ dim }}</span>

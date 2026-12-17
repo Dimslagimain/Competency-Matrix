@@ -75,6 +75,17 @@ class MatrixController extends Controller
             ->distinct()
             ->pluck('task_dimension');
 
+        $relevantDimQuery = Skill::where(fn ($q) => $q->where('unit_id', $unitId)->orWhereNull('unit_id'))
+            ->active()
+            ->whereNotNull('task_dimension');
+        if ($request->filled('skill_category')) {
+            $relevantDimQuery->where('category', $request->string('skill_category')->toString());
+        }
+        if ($request->filled('section')) {
+            $relevantDimQuery->where('section', $request->string('section')->toString());
+        }
+        $relevantDimensions = $relevantDimQuery->distinct()->pluck('task_dimension');
+
         // Build matrix
         $matrix = [];
         $assessmentMap = [];
@@ -158,6 +169,7 @@ class MatrixController extends Controller
             'skill_summaries' => $skillSummaries,
             'available_sections' => $availableSections,
             'available_dimensions' => $availableDimensions,
+            'relevant_dimensions' => $relevantDimensions,
         ]);
     }
 

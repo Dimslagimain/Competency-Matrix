@@ -623,7 +623,7 @@ watch(selectedFleetType, () => {
                   Current License
                 </td>
                 <td class="py-2 px-4 font-medium text-gray-800">
-                  <span v-if="employee.current_license && employee.current_license !== '-'" class="inline-flex items-center px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-semibold">
+                  <span v-if="employee.current_license && employee.current_license !== '-'" class="inline-flex items-center px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-semibold whitespace-pre-line break-words">
                     {{ employee.current_license }}
                   </span>
                   <span v-else class="text-gray-500">{{ employee.current_license || '-' }}</span>
@@ -634,7 +634,7 @@ watch(selectedFleetType, () => {
                   Target License
                 </td>
                 <td class="py-2 px-4 font-medium text-gray-800">
-                  <span v-if="employee.target_license && employee.target_license !== '-'" class="inline-flex items-center px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold">
+                  <span v-if="employee.target_license && employee.target_license !== '-'" class="inline-flex items-center px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold whitespace-pre-line break-words">
                     {{ employee.target_license }}
                   </span>
                   <span v-else class="text-gray-500">{{ employee.target_license || '-' }}</span>

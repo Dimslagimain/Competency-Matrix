@@ -212,18 +212,12 @@ const form = ref(emptyForm())
 
 const ROLES = [
   { value: 'admin', label: 'Admin' },
-  { value: 'hc', label: 'HC (Human Capital)' },
   { value: 'manager', label: 'Manager' },
-  { value: 'employee', label: 'Employee' },
-  { value: 'executive', label: 'Executive' },
 ]
 
 const roleBadge: Record<string, string> = {
   admin: 'bg-red-100 text-red-700',
-  hc: 'bg-purple-100 text-purple-700',
   manager: 'bg-blue-100 text-blue-700',
-  employee: 'bg-gray-100 text-gray-600',
-  executive: 'bg-amber-100 text-amber-700',
 }
 
 const needsUnit = computed(() => form.value.role === 'manager')
@@ -341,7 +335,7 @@ onMounted(fetchUsers)
         <div>
           <h2 class="text-base font-semibold text-gray-800 mb-2">Informasi Aplikasi</h2>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm text-gray-600 bg-gray-50 p-4 rounded-lg border border-gray-200">
-            <div><span class="font-semibold text-gray-700">Versi:</span> 1.0.0 (Production Ready)</div>
+            <div><span class="font-semibold text-gray-700">Versi:</span> 1.43.0</div>
             <div><span class="font-semibold text-gray-700">Skala Penilaian:</span> Level 0 – 4 &amp; Exempt (X)</div>
             <div>
               <span class="font-semibold text-gray-700">Standar Kompeten (Capable):</span>
