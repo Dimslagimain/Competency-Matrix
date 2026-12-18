@@ -9,6 +9,7 @@ use App\Support\AppSettings;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -31,6 +32,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Paksa HTTPS di production (Railway berada di belakang proxy HTTPS)
+        if (config('app.env') === 'production') {
+            URL::forceScheme('https');
+        }
+
         Assessment::observe(AssessmentObserver::class);
 
         // PRD §11: Rate limiting login (max 5 per minute)
