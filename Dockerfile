@@ -27,6 +27,11 @@ COPY . .
 
 RUN composer install --no-dev --optimize-autoloader
 
-EXPOSE 9000
-CMD ["php-fpm"]
+# Izin folder Laravel
+RUN chown -R www-data:www-data storage bootstrap/cache \
+    && chmod -R 775 storage bootstrap/cache
 
+EXPOSE 8080
+
+# Jalankan web server HTTP (bukan php-fpm)
+CMD ["sh", "-c", "php artisan config:clear && php artisan serve --host=0.0.0.0 --port=${PORT:-8080}"]
